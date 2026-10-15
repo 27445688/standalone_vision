@@ -1,5 +1,7 @@
+# Camera sender only (can run on a different machine from the vision service).
 -c constraints-windows.txt
 
+numpy>=1.24,<3
 opencv-python>=4.10,<5
 livekit>=1.1,<2
 livekit-api>=1.2,<2

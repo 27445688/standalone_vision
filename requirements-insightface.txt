@@ -1,0 +1,4 @@
+# Optional: only when config/vision.json face.backend is "insightface".
+-c constraints-windows.txt
+
+insightface>=0.7.3

@@ -1,17 +1,12 @@
-# Direct runtime versions for the supported Windows Python 3.10-3.12 x64
-# deployment.  Every requirements file includes this constraint set so a
-# profile install cannot silently move to a different model/runtime release.
-# The Ultralytics CLIP dependency is separately pinned to a Git commit in the
-# requirements files that use it.
+# Pinned runtime versions for the supported Windows Python 3.10-3.12 x64
+# deployment, so an install cannot silently move to another model/runtime release.
 numpy==1.26.4
 opencv-contrib-python==4.10.0.84
 opencv-python==4.10.0.84
-Pillow==10.4.0
 websockets==14.2
 livekit==1.1.19
 livekit-api==1.2.1
 ultralytics==8.4.0
-ftfy==6.3.1
 mediapipe==0.10.21
 insightface==0.7.3
 # Official PyTorch CUDA 12.6 wheels are installed by setup_windows.bat before

@@ -32,7 +32,7 @@ import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-FACE_MODELS = ROOT / "face_runtime" / "model" / "opencv"
+FACE_MODELS = ROOT / "models" / "face"
 
 
 # --------------------------------------------------------------------------- frame

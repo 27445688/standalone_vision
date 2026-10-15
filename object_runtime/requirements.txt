@@ -1,8 +1,0 @@
--c ../constraints-windows.txt
-
-opencv-contrib-python>=4.10,<5
-ultralytics>=8.4.0,<9
-clip @ https://github.com/ultralytics/CLIP/archive/a57ec09a1668b6a5905ff323d734701f8d11d0e2.zip
-ftfy>=6,<7
-mediapipe>=0.10,<0.11
-websockets>=12,<16
