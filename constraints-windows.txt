@@ -7,7 +7,7 @@ websockets==14.2
 livekit==1.1.19
 livekit-api==1.2.1
 ultralytics==8.4.0
-mediapipe==0.10.21
+mediapipe==0.10.35
 insightface==0.7.3
 # Official PyTorch CUDA 12.6 wheels are installed by setup_windows.bat before
 # resolving Ultralytics. Pin them here so PyPI cannot replace them with CPU.
