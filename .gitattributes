@@ -1,0 +1,4 @@
+# Windows 批处理在 git 检出和 GitHub ZIP 下载时都使用 CRLF：
+# cmd 读取 LF 换行的 .bat 时，goto/call 标签可能跳错。
+*.bat text eol=crlf
+*.cmd text eol=crlf

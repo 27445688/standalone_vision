@@ -6,7 +6,7 @@
 2. **注视目标**：默认看最大的脸，大脑可以通过 HTTP 指定“看张三”；
 3. **画面描述**：MiniCPM-V 整图描述＋逐人动作，和人员信息来自**同一帧**，按大脑的 `visualllm` v2 格式发送。
 
-大脑（AnnieHarbor）负责听懂用户、对话和决定意图；本服务只做视觉，不接 ASR、不接对话 LLM。v1 代码保留在 `main` 分支和 `v1-baseline` 标签。
+大脑（AnnieHarbor）负责听懂用户、对话和决定意图；本服务只做视觉，不接 ASR、不接对话 LLM。v1 代码保留在 `v1-baseline` 标签。
 
 ## 架构
 
@@ -32,7 +32,10 @@ flowchart LR
 ## 快速开始（Windows）
 
 ```bat
+git clone https://github.com/27445688/standalone_vision.git
+cd standalone_vision
 scripts\setup_windows.bat
+.venv\Scripts\python.exe -m vision_service.ops.download_models --download
 scripts\check_windows.bat
 scripts\start_windows.bat
 ```
