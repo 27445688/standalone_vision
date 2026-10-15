@@ -1,0 +1,50 @@
+{
+  "robot": "A",
+  "room_server": {
+    "url": "ws://192.168.1.47:8090/robot"
+  },
+  "channels": {
+    "perception": "reb_visualdata",
+    "description": "reb_visualllm"
+  },
+  "robots": {
+    "A": {
+      "room": "roomv2",
+      "camera_identity": "camera-a",
+      "http_port": 8766
+    },
+    "B": {
+      "room": "roomv3",
+      "camera_identity": "camera-b",
+      "http_port": 8767
+    }
+  },
+  "livekit": {
+    "url": "ws://192.168.1.13:7880",
+    "room": "robot-test",
+    "track_name": "native-source",
+    "api_key_env": "LIVEKIT_API_KEY",
+    "api_secret_env": "LIVEKIT_API_SECRET"
+  },
+  "lm_studio": {
+    "url": "http://192.168.1.47:1234/api/v1/chat",
+    "model": "minicpm-v-4.6@f16",
+    "api_token_env": "LM_STUDIO_API_TOKEN"
+  },
+  "http": {
+    "host": "0.0.0.0",
+    "require_auth": true,
+    "token_env": "VISION_API_TOKEN"
+  },
+  "camera": {
+    "device_index": 0,
+    "device_name": "",
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "capture_mode": "ffmpeg_mjpeg",
+    "ffmpeg_exe": "ffmpeg",
+    "ffmpeg_rtbufsize": "8M",
+    "max_bitrate_mbps": 20
+  }
+}

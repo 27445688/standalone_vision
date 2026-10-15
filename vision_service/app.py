@@ -1,0 +1,324 @@
+"""Composition root and main loop.
+
+``build`` wires real components from the two config files; ``VisionApp`` only
+coordinates them, one frame per ``step``.  Tests construct ``VisionApp`` with
+fakes.
+"""
+
+from __future__ import annotations
+
+import logging
+import queue
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from vision_service.config import Deployment, VisionConfig, project_path
+from vision_service.description.service import DescriptionService
+from vision_service.gallery.management import FaceManagementService
+from vision_service.gallery.registration import RegistrationManager
+from vision_service.gaze.controller import GazeController, GazeDecision
+from vision_service.ops.metrics import RollingMetrics
+from vision_service.outputs.messages import legacy_face, legacy_gesture, people_message
+from vision_service.types import PeopleFrame
+
+logger = logging.getLogger(__name__)
+
+MANAGEMENT_PER_STEP = 4
+
+
+@dataclass
+class Components:
+    source: Any
+    pipeline: Any
+    gaze: GazeController
+    perception_out: Any
+    description_out: Any
+    description: DescriptionService
+    management: FaceManagementService
+    management_queue: queue.Queue
+    registration: RegistrationManager
+    library: Any
+    expression: Any | None = None
+    gesture: Any | None = None
+    preview: Any | None = None
+    api: Any | None = None
+
+
+class VisionApp:
+    def __init__(self, deployment: Deployment, config: VisionConfig, parts: Components) -> None:
+        self.deployment = deployment
+        self.config = config
+        self.parts = parts
+        self.camera_id = deployment.robot.camera_identity
+        self.metrics = RollingMetrics()
+        self._lock = threading.Lock()
+        self._last_people: PeopleFrame | None = None
+        self._last_decision: GazeDecision | None = None
+        self._last_frame_ms: int | None = None
+        self._loop_ms = int(time.time() * 1000)
+        self._stream_lost_sent = True
+        self._last_log = time.monotonic()
+        self.processed = 0
+        self.stop_requested = False
+        self.last_error: str | None = None
+
+    # ---------------------------------------------------------- main loop
+    def step(self) -> bool:
+        """Process at most one frame. Returns False when the loop should stop."""
+        parts = self.parts
+        self._loop_ms = int(time.time() * 1000)
+        self._management()
+        frame = parts.source.read(self.config.runtime.read_timeout_s)
+        if frame is None:
+            self._on_no_frame()
+            return not self.stop_requested
+        try:
+            people = parts.pipeline.process(frame)
+        except Exception as exc:
+            self.last_error = f"perception: {exc}"
+            logger.exception("perception failed")
+            return not self.stop_requested
+        self.last_error = None
+        decision = parts.gaze.update(people)
+        self._publish(people, decision)
+        parts.management.record_events(parts.registration.capture(
+            frame.image, people.face_tracks,
+            decision.person.face.track_id if decision.person and decision.person.face else None))
+        parts.description.offer(people)
+        parts.description.tick()
+        with self._lock:
+            self._last_people, self._last_decision = people, decision
+            self._last_frame_ms = frame.timestamp_ms
+        self._stream_lost_sent = False
+        self.processed += 1
+        self.metrics.record(people.timings_ms)
+        if parts.preview is not None and not parts.preview.show(people, decision):
+            self.stop_requested = True
+        self._log_metrics()
+        return not self.stop_requested
+
+    def _management(self) -> None:
+        parts = self.parts
+        parts.management.record_events(parts.registration.poll())
+        for _ in range(MANAGEMENT_PER_STEP):
+            try:
+                command = parts.management_queue.get_nowait()
+            except queue.Empty:
+                break
+            if (command.get("action") == "register_face" and command.get("_face_operation_id")
+                    and parts.management.is_cancel_requested(command.get("face_id"), command["_face_operation_id"])):
+                parts.management.record_events([{**command, "state": "cancelled", "reason": "cancelled_before_start"}])
+                continue
+            try:
+                events = parts.registration.apply(command)
+            except Exception as exc:
+                events = [{**command, "state": "failed", "error": str(exc)}]
+            parts.management.record_events(events)
+
+    def _publish(self, people: PeopleFrame, decision: GazeDecision) -> None:
+        parts, frame = self.parts, people.frame
+        ttl = self.config.output.people_ttl_ms
+        expires = frame.timestamp_ms + ttl
+        parts.perception_out.publish("people", people_message(people, decision, camera_id=self.camera_id, ttl_ms=ttl),
+                                     expires_at_ms=expires)
+        if self.config.output.legacy_face:
+            expression = self._expression(people, decision)
+            face = legacy_face(decision.person, frame.width, frame.height, expression)
+            parts.perception_out.publish("face", face, expires_at_ms=expires if face["tracks"] else None)
+        if parts.gesture is not None and people.analysis_image is not None:
+            message = parts.gesture.process(people.analysis_image)
+            if message is not None:
+                parts.perception_out.publish("gesture", message)
+
+    def _expression(self, people: PeopleFrame, decision: GazeDecision) -> str | None:
+        expression = self.parts.expression
+        person = decision.person
+        if expression is None or person is None or person.face is None:
+            return None
+        enriched = expression.observe(
+            frame=people.frame.image, raw_tracks=people.face_tracks,
+            selected_track={"track_id": person.face.track_id, "fresh": True,
+                            "detection_confidence": person.face.confidence},
+            frame_id=people.frame.frame_id, captured_at_ms=people.frame.timestamp_ms,
+            suspended=self.parts.registration.active)
+        return (enriched or {}).get("expression")
+
+    def _on_no_frame(self) -> None:
+        """After the grace period without frames, revoke targets once."""
+        last = self._last_frame_ms
+        now = int(time.time() * 1000)
+        if self._stream_lost_sent or (last is not None and now - last < self.config.output.stream_loss_grace_ms):
+            return
+        self._stream_lost_sent = True
+        out = self.parts.perception_out
+        out.publish("people", {"type": "vision.people", "version": 1, "camera_id": self.camera_id,
+                               "frame_id": None, "timestamp_ms": now, "expires_at_ms": None, "frame_size": None,
+                               "gaze": {"mode": "default", "state": "idle", "subject_id": None, "request_id": None},
+                               "people": []})
+        if self.config.output.legacy_face:
+            out.publish("face", {"type": "vision.perception", "kind": "face", "tracks": []})
+        if self.parts.gesture is not None:
+            out.publish("gesture", legacy_gesture("stop", 0.0))
+        logger.warning("no frames for %d ms; published empty state", self.config.output.stream_loss_grace_ms)
+
+    def _log_metrics(self) -> None:
+        if time.monotonic() - self._last_log < self.config.runtime.log_interval_s:
+            return
+        self._last_log = time.monotonic()
+        snapshot = self.metrics.snapshot()
+        source = self.parts.source.metrics()
+        logger.info("perf loop_fps=%s source_fps=%s stages=%s people=%d description=%s",
+                    snapshot["loop_fps"], source.get("source_fps"), snapshot["stages_ms"],
+                    len(self._last_people.people) if self._last_people else 0,
+                    self.parts.description.status().get("last_inference_ms"))
+        self.metrics.reset()
+
+    def run(self, max_frames: int = 0) -> None:
+        while self.step():
+            if max_frames and self.processed >= max_frames:
+                break
+
+    # ------------------------------------------------------- HTTP status
+    def health(self) -> dict[str, Any]:
+        now = int(time.time() * 1000)
+        with self._lock:
+            last_frame = self._last_frame_ms
+        loop_age = now - self._loop_ms
+        frame_age = None if last_frame is None else now - last_frame
+        grace = self.config.output.stream_loss_grace_ms
+        ready = loop_age <= 5000 and frame_age is not None and frame_age <= grace and self.last_error is None
+        return {"ok": ready, "ready": ready, "robot": self.deployment.robot_id, "loop_age_ms": loop_age,
+                "frame_age_ms": frame_age, "error": self.last_error,
+                "source": self.parts.source.metrics(),
+                "outputs": {"perception": self.parts.perception_out.snapshot(),
+                            "description": self.parts.description_out.snapshot()}}
+
+    def state(self) -> dict[str, Any]:
+        from vision_service.outputs.messages import person_payload
+
+        with self._lock:
+            people = self._last_people
+        frame = people.frame if people else None
+        return {
+            "robot": self.deployment.robot_id,
+            "frame_id": frame.frame_id if frame else None,
+            "timestamp_ms": frame.timestamp_ms if frame else None,
+            "people": [person_payload(person, frame.width, frame.height) for person in people.people] if people else [],
+            "gaze": self.parts.gaze.snapshot(),
+            "description": self.parts.description.status(),
+            "registration": self.parts.registration.display(),
+            "metrics": self.metrics.snapshot(),
+        }
+
+    def gallery_people(self) -> list[dict[str, Any]]:
+        rows = []
+        for person in self.parts.library.load_db().get("people", []):
+            rows.append({"face_id": str(person.get("face_id") or person["id"]), "name": person.get("name"),
+                         "samples": int(person.get("sample_count") or 0),
+                         "registration_state": person.get("registration_state") or "completed"})
+        return rows
+
+    def close(self) -> None:
+        parts = self.parts
+        parts.management.record_events(parts.registration.close())
+        for item in (parts.api, parts.source, parts.description, parts.perception_out, parts.description_out,
+                     parts.gesture, parts.expression, parts.preview):
+            closer = getattr(item, "close", None)
+            if callable(closer):
+                try:
+                    closer()
+                except Exception as exc:
+                    logger.warning("close failed for %s: %s", type(item).__name__, exc)
+        parts.management.close()
+
+
+def build(deployment: Deployment, config: VisionConfig, *, source: str = "livekit", file: str | None = None,
+          headless: bool = False) -> VisionApp:
+    """Create real components. Model loading happens here, before any network output."""
+    import cv2
+
+    from vision_service.api.http_server import VisionApi, load_or_create_token
+    from vision_service.description.vlm_client import LMStudioClient
+    from vision_service.gallery.library import FaceLibrary
+    from vision_service.io.frame_source import LiveKitFrameSource, OpenCVFrameSource
+    from vision_service.io.room_publisher import RoomPublisher
+    from vision_service.perception.face_models import build_face_backend
+    from vision_service.perception.face_stage import FaceStage
+    from vision_service.perception.fusion import PersonFaceFusion
+    from vision_service.perception.person_detector import PersonDetector
+    from vision_service.perception.pipeline import PerceptionPipeline
+
+    face_config = config.face
+    backend = build_face_backend(face_config.backend, face_config.opencv_sface, face_config.insightface).load()
+    library = FaceLibrary(project_path(config.gallery.root), embedding_model=backend.embedding_model)
+    library.recover_interrupted_registrations()
+    face_stage = FaceStage(face_config, backend, library)
+    pipeline = PerceptionPipeline(config, PersonDetector(config.person_detector), face_stage,
+                                  PersonFaceFusion(**vars(config.fusion)), cv2)
+
+    expression = None
+    if config.expression.get("enabled", False):
+        from vision_service.perception.expression import FaceExpressionRuntime
+
+        expression = FaceExpressionRuntime(config.expression, project_root=project_path("."))
+        expression.start()
+    gesture = None
+    if config.gesture.enabled:
+        from vision_service.perception.gesture import GestureStage
+
+        gesture = GestureStage(config.gesture)
+
+    state_dir = project_path(config.runtime.state_dir)
+    management_queue: queue.Queue = queue.Queue(maxsize=32)
+    management = FaceManagementService(management_queue, default_samples=config.gallery.registration.samples,
+                                       face_library=library, state_path=state_dir / "face_management.sqlite3")
+    registration = RegistrationManager(
+        library, backend, config.gallery.registration,
+        index_backend_factory=lambda: build_face_backend(face_config.backend, face_config.opencv_sface,
+                                                         face_config.insightface),
+        on_library_changed=lambda: face_stage.refresh_library(force=True),
+        cancel_requested=management.is_cancel_requested)
+
+    perception_out = RoomPublisher(deployment.room_url("perception"), name="perception")
+    description_out = RoomPublisher(deployment.room_url("description"), name="description")
+    lm = deployment.lm_studio
+    client = LMStudioClient(cv2, lm.url, lm.model, api_token=deployment.secret(lm.api_token_env),
+                            timeout_s=config.description.request_timeout_s,
+                            jpeg_quality=config.description.jpeg_quality) if config.description.enabled else None
+    description = DescriptionService(config.description, client,
+                                     lambda message: description_out.publish("visualllm", message),
+                                     camera_id=deployment.robot.camera_identity)
+
+    if source == "livekit":
+        kit = deployment.livekit
+        frames = LiveKitFrameSource(cv2, url=kit.url, room=kit.room, source_identity=deployment.robot.camera_identity,
+                                    api_key=deployment.secret(kit.api_key_env, "devkey"),
+                                    api_secret=deployment.secret(kit.api_secret_env, "secret"))
+    elif source == "camera":
+        camera = deployment.camera
+        frames = OpenCVFrameSource(cv2, camera.device_index, width=camera.width, height=camera.height, fps=camera.fps)
+    elif source == "file" and file:
+        frames = OpenCVFrameSource(cv2, file)
+    else:
+        raise ValueError("source must be livekit, camera, or file with --file")
+
+    preview = None
+    if config.preview.enabled and not headless:
+        from vision_service.ops.preview import Preview
+
+        preview = Preview(cv2, config.preview.max_width)
+
+    gaze = GazeController(config.gaze.lost_timeout_ms)
+    parts = Components(frames, pipeline, gaze, perception_out, description_out, description, management,
+                       management_queue, registration, library, expression, gesture, preview)
+    app = VisionApp(deployment, config, parts)
+    http = deployment.http
+    token = load_or_create_token(deployment.secret(http.token_env), state_dir / "api.token") if http.require_auth else None
+    parts.api = VisionApi(gaze=gaze, management=management, known_names=library.person_names,
+                          gallery_people=app.gallery_people, state=app.state, health=app.health, token=token)
+    parts.api.start(http.host, deployment.robot.http_port)
+    perception_out.start()
+    description_out.start()
+    return app

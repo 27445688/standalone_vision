@@ -1,0 +1,166 @@
+{
+  "analysis": {
+    "max_width": 1280,
+    "max_height": 720
+  },
+  "person_detector": {
+    "model": "models/yolo26n.pt",
+    "device": "auto",
+    "confidence": 0.35,
+    "image_size": 640,
+    "tracker": "bytetrack.yaml",
+    "object_classes": ["cup", "bottle", "cell phone", "book", "laptop", "remote", "keyboard", "mouse", "backpack", "handbag", "umbrella", "chair", "dog", "cat"],
+    "object_min_confidence": 0.4
+  },
+  "face": {
+    "backend": "opencv_sface",
+    "every_n_frames": 1,
+    "full_scan_interval_ms": 1000,
+    "roi": {
+      "upper_body_ratio": 0.52,
+      "expand_x_ratio": 0.1,
+      "expand_top_ratio": 0.06,
+      "max_people": 6,
+      "min_crop_px": 32
+    },
+    "opencv_sface": {
+      "detector_model": "models/face/face_detection_yunet_2023mar.onnx",
+      "recognizer_model": "models/face/face_recognition_sface_2021dec.onnx",
+      "score_threshold": 0.85,
+      "nms_threshold": 0.3,
+      "top_k": 5000,
+      "recognition": {
+        "similarity_threshold": 0.45,
+        "support_threshold": 0.38,
+        "min_support": 2,
+        "top_samples": 3,
+        "min_margin": 0.06,
+        "vote_window": 9,
+        "min_votes": 6
+      }
+    },
+    "insightface": {
+      "name": "buffalo_l",
+      "root": "models/insightface",
+      "providers": ["CUDAExecutionProvider", "CPUExecutionProvider"],
+      "ctx_id": 0,
+      "det_size": [640, 640]
+    },
+    "recognition": {
+      "similarity_threshold": 0.42,
+      "min_margin": 0.04,
+      "vote_window": 7,
+      "min_votes": 4
+    },
+    "tracking": {
+      "max_missed_frames": 90,
+      "reacquire_memory_s": 2.5,
+      "max_center_distance_norm": 0.2,
+      "min_iou": 0.05,
+      "min_embedding_similarity": 0.45,
+      "embedding_conflict_similarity": 0.45,
+      "bbox_smoothing_alpha": 0.65
+    }
+  },
+  "fusion": {
+    "minimum_score": 0.58,
+    "ambiguity_margin": 0.08,
+    "upper_body_limit": 0.62,
+    "identity_hold_ms": 3000,
+    "entity_rebind_iou": 0.35,
+    "entity_rebind_margin": 0.08
+  },
+  "gaze": {
+    "lost_timeout_ms": 5000
+  },
+  "expression": {
+    "enabled": true,
+    "model_path": "models/emotieff/enet_b2_7.onnx",
+    "model_sha256": "7863032d8c0c0bc259aa0dd7b8ebf6b607af454e7a0ea82be2b37767914ecd0f",
+    "providers": ["CUDAExecutionProvider", "CPUExecutionProvider"],
+    "max_fps": 5.0,
+    "cpu_max_fps": 2.0,
+    "minimum_face_width": 90,
+    "minimum_detection_confidence": 0.85,
+    "minimum_blur": 25.0,
+    "crop_scale": 1.25,
+    "ema_alpha": 0.65,
+    "confidence_threshold": 0.42,
+    "score_margin": 0.1,
+    "initial_confirm_frames": 2,
+    "switch_confirm_frames": 2,
+    "high_confidence_threshold": 0.65,
+    "high_confidence_margin": 0.25,
+    "minimum_hold_ms": 400,
+    "transition_hold_ms": 500,
+    "stale_ms": 1500,
+    "memory_ms": 5000
+  },
+  "gesture": {
+    "enabled": true,
+    "model": "models/gesture_recognizer.task",
+    "max_fps": 15.0,
+    "num_hands": 2,
+    "smoothing_window": 5,
+    "min_hand_detection_confidence": 0.5,
+    "min_hand_presence_confidence": 0.5,
+    "min_tracking_confidence": 0.5,
+    "hand_state_max_missed": 8,
+    "single_finger": {
+      "command": "CROSS_EYES",
+      "allowed_fingers": ["index", "middle"],
+      "height_margin_ratio": 0.45,
+      "minimum_straightness": 0.82,
+      "fold_tolerance_ratio": 0.18,
+      "score_threshold": 0.75,
+      "window_size": 4,
+      "confirm_frames": 3,
+      "release_frames": 3,
+      "max_upward_deviation_deg": 30.0,
+      "minimum_hold_s": 0.4,
+      "neutral_rearm_s": 0.25,
+      "heartbeat_interval_s": 0.5
+    }
+  },
+  "description": {
+    "enabled": true,
+    "interval_ms": 1000,
+    "publish_interval_ms": 1000,
+    "stale_after_ms": 3000,
+    "max_people": 4,
+    "max_objects": 6,
+    "image_max_edge": 768,
+    "crop_max_edge": 448,
+    "jpeg_quality": 80,
+    "request_timeout_s": 8.0,
+    "max_description_chars": 240,
+    "include_identity": false,
+    "scene_prompt": "只用一句简洁中文客观描述画面中的人、物体和主要动作，不要解释，不要猜测身份、意图或情绪。",
+    "person_prompt": "用不超过15个字描述这个人正在做的动作，只写看得到的。"
+  },
+  "gallery": {
+    "root": "data/face_db",
+    "registration": {
+      "samples": 18,
+      "sample_gap_s": 0.35,
+      "min_face_width": 90,
+      "min_blur": 45.0,
+      "timeout_ms": 120000,
+      "idle_timeout_ms": 30000
+    }
+  },
+  "output": {
+    "people_ttl_ms": 500,
+    "legacy_face": true,
+    "stream_loss_grace_ms": 3000
+  },
+  "preview": {
+    "enabled": false,
+    "max_width": 1280
+  },
+  "runtime": {
+    "state_dir": "runtime_state",
+    "read_timeout_s": 1.0,
+    "log_interval_s": 5.0
+  }
+}
