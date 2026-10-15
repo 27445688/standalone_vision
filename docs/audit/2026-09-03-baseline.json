@@ -1,0 +1,368 @@
+{
+  "audit_date": "2026-09-03",
+  "python": "3.12.10",
+  "git_available_for_workspace": false,
+  "scope": "Top-level Python modules in seven source directories; excludes venv, models, runtime data and new audit probe.",
+  "python_files": 81,
+  "production_python_files": 50,
+  "test_python_files": 31,
+  "production_lines": 21707,
+  "unittest_baseline": {
+    "command": ".venv/Scripts/python.exe -m unittest discover -s . -p test_*.py",
+    "tests": 310,
+    "failures": 0,
+    "errors": 0,
+    "reported_seconds": 4.093
+  },
+  "model_preflight": {
+    "command": ".venv/Scripts/python.exe unified_runtime/main.py --check-models",
+    "exit_code": 0,
+    "face": "opencv_sface/cpu",
+    "object_device": "cpu",
+    "gesture": true,
+    "expression": "enet_b2_7.onnx",
+    "limitations": [
+      "No model forward inference in this CLI path",
+      "YOLOE/MobileCLIP are lazily loaded, not verified by this path",
+      "No real camera or production room end-to-end run"
+    ]
+  },
+  "installed_distributions": {
+    "numpy": "2.5.1",
+    "opencv-python": "5.0.0.93",
+    "opencv-contrib-python": "4.13.0.92",
+    "websockets": "15.0.1",
+    "ultralytics": "8.4.103",
+    "torch": "2.13.0",
+    "mediapipe": "0.10.35",
+    "onnxruntime": "1.27.0",
+    "onnxruntime-gpu": null,
+    "insightface": "1.0.1"
+  },
+  "source_files": {
+    "attention_runtime/__init__.py": {
+      "lines": 1,
+      "sha256": "6adce1a27b2a2620666cfe91544507217a14c8dc4dffb19dec6b28f004b75095"
+    },
+    "common/__init__.py": {
+      "lines": 23,
+      "sha256": "06c2b641e0141feb2d510c66e69efa34a8d472a99bce69d400399c56977ba454"
+    },
+    "common/attention_gaze_arbiter.py": {
+      "lines": 1384,
+      "sha256": "6ead394b19128cac87de3106b27e4fccb199b9f93be32536050b224fc2aad05d"
+    },
+    "common/attention_policy.py": {
+      "lines": 321,
+      "sha256": "b82a5fc72ea1586cfab097758c413bded0ce99cc9cc220a6a251d3a819e8d027"
+    },
+    "common/durable_outbox.py": {
+      "lines": 186,
+      "sha256": "15bf9cf55e47a59c16f50771b88f5d7302ed1c9c324a1b6190d28096b447d751"
+    },
+    "common/embedded_execution_simulator.py": {
+      "lines": 373,
+      "sha256": "d5150941d5beea30ab5843e2604025c7598aa78496dd89c24fd56131ebaeb8a0"
+    },
+    "common/frame_packet.py": {
+      "lines": 68,
+      "sha256": "fedb059d57e26efe33a2214a6c00b0e79b03fbafe87b33866e658989075f1835"
+    },
+    "common/preview_window.py": {
+      "lines": 53,
+      "sha256": "00c5e26f0598856c3b5e51350e8733a7b123f2d06dbb8b592f147817b069dc7e"
+    },
+    "common/room_binary_protocol.py": {
+      "lines": 85,
+      "sha256": "6996925a2e8c69cb231c92042e6b2dc700931dfce6bd29d80f4557e278d9070d"
+    },
+    "common/room_command_subscriber.py": {
+      "lines": 316,
+      "sha256": "3338ea0a546efe92ce6488c58d0aa34d01010687ee76fc6009e467cca791d61d"
+    },
+    "common/room_event_publisher.py": {
+      "lines": 360,
+      "sha256": "85bcc9cc0bbb5033c9bdfb01285e26f898eccca67d2c17736e030f007f97957b"
+    },
+    "common/room_message_subscriber.py": {
+      "lines": 236,
+      "sha256": "93bbbe838cf3dd804ed21e66601ced16a79a00d990b92ad9f80a3e739f042057"
+    },
+    "common/shared_config.py": {
+      "lines": 45,
+      "sha256": "02d9f59f3c583d32c0bbde5481c4769d850485b7d0833261b97142672cbb6ef9"
+    },
+    "common/test_attention_policy.py": {
+      "lines": 938,
+      "sha256": "6616936d33980ec5a8049afd46b78e759d23bb59897722a795446199f4ca7501"
+    },
+    "common/test_config_ownership.py": {
+      "lines": 52,
+      "sha256": "5d667651bc63ace59e81c6f338d5038def59bd054ed1cdc920004324cf2e027f"
+    },
+    "common/test_embedded_execution_simulator.py": {
+      "lines": 288,
+      "sha256": "6ed59d08e3b3d9120f5aa1562886a1355f1cf2d0fa04984bf28203ae74dce4c6"
+    },
+    "common/test_frame_packet.py": {
+      "lines": 52,
+      "sha256": "be1d5c1f1a11ccdf5c729ae04a59f952d484bf6d27f91007f85ce9ea838e0746"
+    },
+    "common/test_protocol_smoke.py": {
+      "lines": 1431,
+      "sha256": "4f2196fff22eeb8e198facba4bec503894f0e94f722ddc3075baca89318425cf"
+    },
+    "common/test_room_binary_protocol.py": {
+      "lines": 98,
+      "sha256": "2c11a19a4c2ba035d745dc976a3652da366a4829b640b036af80ec5df61b37f9"
+    },
+    "common/test_room_event_publisher.py": {
+      "lines": 138,
+      "sha256": "20ea231a16a815dcef562e76993ace8ca433d7fae203a8ff79dc1a13f713ba2b"
+    },
+    "common/test_room_level_integration.py": {
+      "lines": 423,
+      "sha256": "b693d56ec65627f78850f17286524fff2311f306db4e2654bd31a94d84c83864"
+    },
+    "common/test_shared_config.py": {
+      "lines": 44,
+      "sha256": "84ec71b34cfb8d804fc6fa5a518a5055b5c4990863cb6154d7f0a74d0cf415d8"
+    },
+    "common/test_video_source.py": {
+      "lines": 85,
+      "sha256": "d5b8d5d887d120eb62d1fc9f0dde8f957e7ccb9aa002da2245d3d6e379a6ce57"
+    },
+    "common/test_windows_dependency_constraints.py": {
+      "lines": 191,
+      "sha256": "913c52844c44bed330487287ba087b45ad2b30043e383898bd61330a28def66e"
+    },
+    "common/video_source.py": {
+      "lines": 296,
+      "sha256": "2fb1bc20cd54e72a5dbbfac123fd86f80382c7e76d161022f8556e1c1a54fbe0"
+    },
+    "common/vision_protocol.py": {
+      "lines": 927,
+      "sha256": "231bf22112d4f1f5ba1f21d874d70c19485390dc237a8d38942c170d54c02bf2"
+    },
+    "face_runtime/__init__.py": {
+      "lines": 1,
+      "sha256": "4460a57761a4f4ab6811f53a1b0d27c86689e5804a9fa3e1aa455dc2f8e62818"
+    },
+    "face_runtime/download_models.py": {
+      "lines": 40,
+      "sha256": "06aa2ac2485907ed77219cbca7b8e3c27b6d3ea635e14b0a92ae97307f049f5d"
+    },
+    "face_runtime/face_library.py": {
+      "lines": 699,
+      "sha256": "677a2b381f385b7950121de5870544189a2f35b0c97aaef3c54a5bcb7bbf347e"
+    },
+    "face_runtime/main.py": {
+      "lines": 2147,
+      "sha256": "46130c9e107b5bd6e1780f50f771a950b0dd149cf78c79f11c18146fdfd16925"
+    },
+    "face_runtime/test_config.py": {
+      "lines": 450,
+      "sha256": "0c328b97830641a5f5f9b625d7b5b635e214f39c628722f95d01410d0046a0c3"
+    },
+    "gesture_runtime/__init__.py": {
+      "lines": 1,
+      "sha256": "0a180910c2773d6d4d67bbc0bc3e49d62239f287b0e7fa3c564f3a181c48354f"
+    },
+    "gesture_runtime/action_fuser.py": {
+      "lines": 212,
+      "sha256": "f873665ecc5cd9d872bc2c8a8a15aff1ba30a1b38a857f83b121c9d1719d251c"
+    },
+    "gesture_runtime/fusion.py": {
+      "lines": 1173,
+      "sha256": "dbed1611dc14b703f3dc49b273c90b8ee01c23d133b7c730286dfa465063ef2e"
+    },
+    "gesture_runtime/test_action_fuser.py": {
+      "lines": 103,
+      "sha256": "89f106d0595351cca3d2beefcf86e2a3860708c2f3b9a816b4089f6825905ba4"
+    },
+    "gesture_runtime/test_fusion.py": {
+      "lines": 467,
+      "sha256": "61424a0b1d0cbb8c1fc401b3d1a5c18c21c146143f03e61c0c6a19dcd306732a"
+    },
+    "object_runtime/__init__.py": {
+      "lines": 1,
+      "sha256": "153c02870e771f67ad498b4126b731c590fe545c86e4373632df8d86311184e9"
+    },
+    "object_runtime/class_catalog.py": {
+      "lines": 96,
+      "sha256": "08243051e055e57b67ce4101d770942b2e790957620a119dd9ce6f32958f3a59"
+    },
+    "object_runtime/command_state.py": {
+      "lines": 325,
+      "sha256": "e0ad6e261c815d9e6423b8500491884114e9aa94b2f5f638f442a0bf3b4ef047"
+    },
+    "object_runtime/debug_renderer.py": {
+      "lines": 177,
+      "sha256": "ff3cfa019ed701470f239e83e6b7a0b24758f48f54362c5923965cffddb70058"
+    },
+    "object_runtime/detector.py": {
+      "lines": 1017,
+      "sha256": "7704c10411d877d18cda2ca3e83aed578b239cab95b432719faf9b74dfc6cf2b"
+    },
+    "object_runtime/identification.py": {
+      "lines": 442,
+      "sha256": "b70daec362976d5f44ea4df7cd8e3b4d80b0ba8c28022bd554862a9e7afe9259"
+    },
+    "object_runtime/main.py": {
+      "lines": 1569,
+      "sha256": "e1132c029bcf3d62163ca95ec72c3c14dd452b2508718ef4d6fd8d1cd42a8345"
+    },
+    "object_runtime/perception_builder.py": {
+      "lines": 419,
+      "sha256": "ab5093f4612eb759b0212264ea6fe49da590917acb7204c725ca6940d50bd3f6"
+    },
+    "object_runtime/reference_resolver.py": {
+      "lines": 300,
+      "sha256": "3812d4b8cb618e26f7d801e10c873126289b5f4fe1843a0d1213dc5b8f8718f0"
+    },
+    "object_runtime/target_selector.py": {
+      "lines": 859,
+      "sha256": "03bdbba78c86f1da0364ed98d5dc96699e1547cc72e409c4c00d83c6b866ac8b"
+    },
+    "object_runtime/test_class_catalog.py": {
+      "lines": 74,
+      "sha256": "44d238da5b0ade253eb90d76cdca77a519019d15418d466bda410986892b9b02"
+    },
+    "object_runtime/test_identification.py": {
+      "lines": 153,
+      "sha256": "d1bd0230364509e4edd37b509615a9797edb6c50793842b791a6252d6087794a"
+    },
+    "object_runtime/test_identification_command.py": {
+      "lines": 219,
+      "sha256": "c3495d06cbcd139e3123ab975bb771c16f7adc1c945fd1bcdd7355e7bf290a8e"
+    },
+    "object_runtime/test_modules.py": {
+      "lines": 864,
+      "sha256": "4dc860d3060eaa245d936b6758289022a1d2af29558b448404856cf9f21edcab"
+    },
+    "object_runtime/test_reference_resolver.py": {
+      "lines": 557,
+      "sha256": "4994dafdbdcd953b5dcefad46529601a3755c64379aa99dabcaf0b97b656cdfd"
+    },
+    "scripts/__init__.py": {
+      "lines": 1,
+      "sha256": "944f8c01432cd6fa00fc9c23c3e93e83424373216bcfef2cba45dbb1916e90c3"
+    },
+    "scripts/camera_compat.py": {
+      "lines": 242,
+      "sha256": "732b42968ab0a46918511f201149c1ae81fa331edcbd358b8922e39d689e557d"
+    },
+    "scripts/ffmpeg_mjpeg_source.py": {
+      "lines": 376,
+      "sha256": "5ee045e1c92b4ba27a4ce69642176afc42dad693b50fbbd72e9e4a7f3f0ebc11"
+    },
+    "scripts/publish_camera_frames_to_room.py": {
+      "lines": 602,
+      "sha256": "193381ed0141a53ad52cf8779b498ecc70690e24e48ac1ec3dea18eae61d84f7"
+    },
+    "scripts/read_shared_config.py": {
+      "lines": 55,
+      "sha256": "da740d6941e4c41d1bc7144461533aea40cda5619678bcdf541c40fa2a2bcc88"
+    },
+    "scripts/test_camera_compat.py": {
+      "lines": 96,
+      "sha256": "445152b7dd5e9332646729197ec4f7f87c5034c5c1912392d05da5ec5ae59abd"
+    },
+    "scripts/test_ffmpeg_mjpeg_source.py": {
+      "lines": 138,
+      "sha256": "289e7a40a948925f5ca4c977cc5eb7d4b7a83056f1f81af96479cd7d35aa9669"
+    },
+    "unified_runtime/__init__.py": {
+      "lines": 2,
+      "sha256": "c3794e1a6a27aff29f9fa560f840c729556c2d33ad74354a4f276f43a454c696"
+    },
+    "unified_runtime/face_attention.py": {
+      "lines": 1108,
+      "sha256": "3fad445e162954b71194a561074c641d892c2f86c16f1f7570f200bb732df4eb"
+    },
+    "unified_runtime/face_engine.py": {
+      "lines": 686,
+      "sha256": "62fe966f003a4359126d7ea383d0e41bee26e1467236221a46260da32ccaaf02"
+    },
+    "unified_runtime/face_expression.py": {
+      "lines": 564,
+      "sha256": "df22ab92f8210a486018a1d3e488be56822355f556dad8906637ca188ae35173"
+    },
+    "unified_runtime/face_registration_api.py": {
+      "lines": 293,
+      "sha256": "9a5fad8809a49b2e9725eaa42d4169d1b8d5fd1685220ad07f020c139dcd823a"
+    },
+    "unified_runtime/gesture_pipeline.py": {
+      "lines": 399,
+      "sha256": "c1d5fafc240c173a4221cc3859e15970d760c7acdf3c3490c9158fff3e2c86de"
+    },
+    "unified_runtime/main.py": {
+      "lines": 713,
+      "sha256": "b5ffacf22528cafc56e297bed849ddb95d2eade7c54ef49e58d81fd89af1792c"
+    },
+    "unified_runtime/object_attention.py": {
+      "lines": 1197,
+      "sha256": "2497e855e7d0a880d1f566d9a86bdceeec898f3579197fb22fa4ea6d3701c692"
+    },
+    "unified_runtime/object_engine.py": {
+      "lines": 547,
+      "sha256": "432e9c9e857d7f71bb80cdf2fd0586a2a713da2ce5b3dc2f208005e8c6e8704c"
+    },
+    "unified_runtime/output_projection.py": {
+      "lines": 104,
+      "sha256": "de9bc772ca1b6281aa2847962c3c4096699625afa8c1b622e1307bed1e2a6375"
+    },
+    "unified_runtime/person_face_fusion.py": {
+      "lines": 331,
+      "sha256": "2986082974850ba407c991d0f1991d5a4813f7c2fe956a31ea9c91a0e409c088"
+    },
+    "unified_runtime/renderer.py": {
+      "lines": 181,
+      "sha256": "e9bf3186f26611747b576a6949b9b2ad67696b617f2ef7e96430f6faf6f94e6d"
+    },
+    "unified_runtime/scheduler.py": {
+      "lines": 154,
+      "sha256": "768fcbc5a81a1f650c21215ddc5a8c6b074a160647159c9f4aa04a9df6002322"
+    },
+    "unified_runtime/test_config.py": {
+      "lines": 266,
+      "sha256": "df7c420bb5be70d39135a6aa79ace92b8debe43292d1c91d146d5c784d9e5857"
+    },
+    "unified_runtime/test_face_attention.py": {
+      "lines": 385,
+      "sha256": "4b7c4cb60ca977f4c6ec9b16f55e9c583889a0c8e39940c235cfe9769a83590b"
+    },
+    "unified_runtime/test_face_expression.py": {
+      "lines": 260,
+      "sha256": "bc05e1222b8ee4f0e365b30e3afd2c411bbfc6d73f0317e9f2f38f8a28d94c95"
+    },
+    "unified_runtime/test_face_registration_api.py": {
+      "lines": 159,
+      "sha256": "4ed026eb732aa43e1514bcc346b8d596fa785320bbe4f47cdd30835b34e2d83d"
+    },
+    "unified_runtime/test_face_roi.py": {
+      "lines": 108,
+      "sha256": "39909a77b8e3aae4b00b0513dd8ceeb02afe4a72f64dd3c4bebdca1ec52cbab9"
+    },
+    "unified_runtime/test_gesture_pipeline.py": {
+      "lines": 131,
+      "sha256": "8aa02916a958e4ed95b842d8e5e28e326d4beab9ce674baef92bc73f565bdfd3"
+    },
+    "unified_runtime/test_object_attention.py": {
+      "lines": 569,
+      "sha256": "bce9a315df3d985089ee628d81f03bb8a8ef7de1fd435b2ee2ce44cb13414607"
+    },
+    "unified_runtime/test_person_face_fusion.py": {
+      "lines": 124,
+      "sha256": "53ee5df0f13fbe2928214a6654d56699f247a4376aa458ef3d56f32759e20cb5"
+    },
+    "unified_runtime/test_renderer.py": {
+      "lines": 158,
+      "sha256": "cc3a53e7d282172155fbee6838a3c17d8ced7a0710bf16236253591c81c0ba9a"
+    },
+    "unified_runtime/test_scheduler.py": {
+      "lines": 33,
+      "sha256": "eb2eafc430ea7155ece0cd04a983efd1785d8ec537644f4473facd5e6a86b90d"
+    }
+  }
+}

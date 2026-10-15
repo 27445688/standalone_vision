@@ -1,0 +1,36 @@
+{
+  "enabled": true,
+  "camera": {
+    "url": "ws://192.168.1.13:7880",
+    "room": "robot-test",
+    "source_identity": "camera-a",
+    "receiver_identity": "",
+    "api_key_env": "LIVEKIT_API_KEY",
+    "api_secret_env": "LIVEKIT_API_SECRET",
+    "read_timeout_s": 1.0,
+    "frame_sample_interval_s": 1.0,
+    "minimum_frame_difference": 0.025,
+    "force_refresh_interval_s": 10.0,
+    "signature_width": 32,
+    "signature_height": 18
+  },
+  "model": {
+    "api_url": "http://192.168.1.47:1234/v1/chat/completions",
+    "model": "minicpm-v-4.6",
+    "api_token_env": "LM_STUDIO_API_TOKEN",
+    "reasoning": "off",
+    "prompt": "只用一句简洁中文客观描述当前画面中的人、物体和主要动作，不要解释，不要猜测。",
+    "temperature": 0.0,
+    "max_output_tokens": 192,
+    "context_length": 4096,
+    "request_timeout_s": 60,
+    "image_max_edge": 768,
+    "jpeg_quality": 75,
+    "max_description_chars": 240
+  },
+  "output": {
+    "room_url": "ws://192.168.1.47:8090/robot/room/reb_visualllm",
+    "publish_interval_s": 1.0,
+    "maximum_description_age_ms": 30000
+  }
+}

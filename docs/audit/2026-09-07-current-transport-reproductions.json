@@ -1,0 +1,128 @@
+{
+  "project_root": "/Users/zhangyouzhi/Library/Mobile Documents/com~apple~CloudDocs/Documents/zhijingweilai/jiqiren_room/standalone_vision",
+  "python": "3.11.9",
+  "numpy": "2.4.4",
+  "opencv": "5.0.0",
+  "all_assertions_passed": true,
+  "writes": "TemporaryDirectory galleries and in-memory SQLite only; bytecode disabled.",
+  "results": [
+    {
+      "case": "deletion_failure_leaves_old_index",
+      "assertions_passed": true,
+      "unified_entrypoint_applies": true,
+      "evidence": [
+        "face_runtime/face_library.py:615-641",
+        "unified_runtime/face_engine.py:353-379"
+      ],
+      "observed": {
+        "error": "No valid arcface training samples were found (discovered=1, unreadable=0, invalid=1)",
+        "db_names": [
+          "Bob"
+        ],
+        "match_after_failure": "Alice",
+        "retry": {
+          "deleted": false,
+          "name": "Alice",
+          "reason": "not-found"
+        },
+        "match_after_retry": "Alice"
+      },
+      "scope": "Local deterministic behavior; no production/real-model/network validation."
+    },
+    {
+      "case": "partial_registration_survives_cancel_in_index",
+      "assertions_passed": true,
+      "unified_entrypoint_applies": true,
+      "evidence": [
+        "face_runtime/face_library.py:436-469",
+        "face_runtime/face_library.py:756-788",
+        "unified_runtime/face_registration_api.py:362-364"
+      ],
+      "observed": {
+        "saved": 1,
+        "target": 18,
+        "match_before_completion": "Alice",
+        "cancellation": {
+          "removed_samples": 1,
+          "remaining_samples": 0,
+          "person_removed": true
+        },
+        "db_names_after_cancel": [],
+        "match_after_cancel": "Alice"
+      },
+      "scope": "Local deterministic behavior; no production/real-model/network validation."
+    },
+    {
+      "case": "full_queue_eviction_loses_accepted_work",
+      "assertions_passed": true,
+      "unified_entrypoint_applies": true,
+      "evidence": [
+        "common/room_command_subscriber.py:174-236",
+        "unified_runtime/main.py:284-306",
+        "unified_runtime/face_registration_api.py:407-413",
+        "unified_runtime/face_registration_api.py:486-501"
+      ],
+      "observed": {
+        "http_status": 202,
+        "pending_actions_after_clear": [
+          "clear_tracking"
+        ],
+        "http_operation_state": "queued",
+        "evicted_room_request_retry": null
+      },
+      "scope": "Local deterministic behavior; no production/real-model/network validation."
+    },
+    {
+      "case": "different_management_names_share_fallback_id",
+      "assertions_passed": true,
+      "unified_entrypoint_applies": true,
+      "evidence": [
+        "common/vision_protocol.py:571-590",
+        "common/room_command_subscriber.py:313-337"
+      ],
+      "observed": {
+        "first_name": "Alice",
+        "second_name": "Bob",
+        "shared_request_id": "cmd_072b065f69b3d1e2",
+        "first_accepted": true,
+        "second_accepted": false
+      },
+      "scope": "Local deterministic behavior; no production/real-model/network validation."
+    },
+    {
+      "case": "expired_command_is_rebased_to_fresh",
+      "assertions_passed": true,
+      "unified_entrypoint_applies": true,
+      "evidence": [
+        "common/vision_protocol.py:598-614",
+        "common/room_command_subscriber.py:319-337"
+      ],
+      "observed": {
+        "original_issued_at_ms": 1000000,
+        "original_expires_at_ms": 1002000,
+        "received_at_ms": 2000000,
+        "rebased_issued_at_ms": 2000000,
+        "rebased_expires_at_ms": 2002000,
+        "accepted_as_fresh": true
+      },
+      "scope": "Local deterministic behavior; no production/real-model/network validation."
+    },
+    {
+      "case": "started_registration_has_no_deadline",
+      "assertions_passed": true,
+      "unified_entrypoint_applies": true,
+      "evidence": [
+        "unified_runtime/face_registration_api.py:486-501",
+        "unified_runtime/face_engine.py:831-850",
+        "unified_runtime/main.py:465-473"
+      ],
+      "observed": {
+        "elapsed_days": 1000,
+        "state": "started",
+        "another_registration_status": 409,
+        "same_identity_delete_status": 409
+      },
+      "scope": "Local deterministic behavior; no production/real-model/network validation."
+    }
+  ]
+}

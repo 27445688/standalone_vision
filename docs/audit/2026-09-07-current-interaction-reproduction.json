@@ -1,0 +1,37 @@
+{
+  "assertions_passed": true,
+  "observations": [
+    {
+      "command": {
+        "action": "track_face",
+        "target": "face",
+        "priority": 90
+      },
+      "accepted": true,
+      "reason": "accepted",
+      "mode": "face_task",
+      "retained_priority": 90
+    },
+    {
+      "command": {
+        "action": "clear_tracking",
+        "target": "face"
+      },
+      "accepted": true,
+      "reason": "accepted",
+      "mode": "idle",
+      "retained_priority": 90
+    },
+    {
+      "command": {
+        "action": "track_object",
+        "target": "object",
+        "priority": 70
+      },
+      "accepted": false,
+      "reason": "lower_priority",
+      "mode": "idle",
+      "retained_priority": 90
+    }
+  ]
+}

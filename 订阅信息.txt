@@ -1,0 +1,72 @@
+单摄像头项目接入速查（代码核对：2026-10-15）
+
+当前架构：docs/统一单摄像头架构.md
+追踪/actor/停止：docs/视觉注意力与目标追踪方案.md
+独立画面描述：docs/视觉描述链路.md
+HTTP：docs/人脸HTTP接口.md
+验证与旧描述纠正：docs/代码与文档核对记录.md
+风险与优化方案：docs/架构审计与优化方案.md；文档索引：docs/README.md
+历史审计只代表记录日期，不作为当前实现说明；本次不推断相邻版本。
+
+一、默认通道（配置值，不代表服务在线）
+LiveKit：ws://192.168.1.13:7880，room=robot-test，source identity=camera-a。
+sender轨道名native-source；接收器按identity/视频类型过滤，不要求轨道同名。
+命令/ASR：ws://192.168.1.47:8090/robot/room/reb_main
+感知：ws://192.168.1.47:8090/robot/room/reb_visualdata
+描述：ws://192.168.1.47:8090/robot/room/reb_visualllm
+LM Studio：http://192.168.1.47:1234/v1/chat/completions，minicpm-v-4.6。
+默认camera发布、Unified、Visual LLM三个独立进程；Unified/VLM各自订阅视频。
+
+二、视频、调度和时间
+默认FFmpeg/DirectShow采原生MJPEG，1920x1080@30，sender仅解码最新JPEG转RGB24交LiveKit，非simulcast、20Mbps上限。实际档位/FPS以设备日志为准。
+Unified后台接收/转换并覆盖最新BGR帧，read取copy；不是主线程解码旧WS JPEG。
+分析上限1280x720，等比不放大；输出bbox为源图像素。
+GlobalInferenceScheduler默认85%时间份额、face/object/gesture权重25/45/30、每源帧最多一个阶段。是软预算，不保证固定算法FPS或硬延迟。
+Face用最近未过期Object人体框，ROI/融合不保证同帧。ROI全失败默认下一Face周期单独全帧回退；ROI成功无周期全图补搜。
+LiveKit当前只有接收端帧序号/观察时间，没有源曝光时钟；旧camera.source_clock_offset_ms没有接入该路径。
+
+三、默认感知输出（output.protocol_version=1）
+{"type":"vision.perception","kind":"face","tracks":[{"name":"示例姓名","bbox":{"x1":100,"y1":80,"x2":220,"y2":240},"expression":null,"area_ratio":0.015625}]}
+{"type":"vision.perception","kind":"object","tracks":[{"label":"cup","bbox":{"x1":320,"y1":260,"x2":400,"y2":380}}]}
+{"type":"vision.perception","kind":"gesture","gesture":{"state":"active","active_finger_length_ratio":0.08}}
+
+Face/Object各自实际处理周期提交，最多一个框，无目标为tracks[]，两路可同时非空。各类独立更新，由外部执行端选路，空数组只撤本类。最新槽位可能覆盖中间提交；send不表示动作完成，无应用层ACK。
+Face示例按1280x960源图计算，area_ratio=最终整数框面积/源图面积，0..1数字、六位小数精度，仅Face提供；不是距离或百分数字符串。无有效框/尺寸不伪造零面积目标。
+Face在fresh、tracked、未过期有效整数框中选最大脸，同面积保留当前；姓名、点名、对话、移动不改排序。Face/全局停止有效，Object/Gesture不压Face。最终选脸统一用于表情、状态、紫框和输出，但不替换任务actor或注册锁定采样者。
+快速人物需可信背景补偿和持续确认，临时使Object输出label=person，普通任务继续；人物停止/失效后恢复当前普通目标或[]。不恢复旧框，不替代Face策略。
+v1不含尺寸、帧号、TTL、request/entity ID。v2可选补充接收端元数据与发布session/sequence；无观察的clear/到期用null帧字段，不构成跨kind原子快照。Person融合不单独发Person消息。
+
+四、画面描述精确三字段
+{"type":"visualllm","description":"画面中一名男子站在桌旁。","timestamp":1791500000000}
+timestamp为被描述帧在描述进程的接收端观察Unix毫秒，不是曝光/推理完成/发送时刻。
+默认每1秒采样，32x18灰度变化阈值0.025，10秒强制刷新；单在途请求、一个可覆盖pending。每1秒重复发布最近完成且观察年龄不超过30秒的描述，不保证1Hz新推理。过期停发，无clear/stop。无publisher/sequence包装。
+模型先GET /api/v1/models，优先已加载同系列实例但不强制loaded_instances>0。默认SSE、enable_thinking=false、忽略思考片段，最终完成才更新描述。实测enable_thinking=false对minicpm-v-4.6不生效（每条约1.7秒）；改为reasoning_effort="none"约0.32秒，原生/api/v1/chat用"reasoning":"off"约0.35秒（2026-10-15）。
+描述未接入Unified Object识物、actor、health或state；YOLOE文字定位不等于语义问答。
+
+五、命令
+{"type":"vision.command","target":"face","action":"track_face","request_id":"req_face_001"}
+{"type":"vision.command","target":"object","action":"track_object","query":"杯子","request_id":"req_object_001","tracking_duration_ms":3000}
+{"type":"vision.command","target":"visual","action":"clear_tracking","request_id":"req_clear_001"}
+
+实际新任务生成新request_id；active同ID同语义幂等不续期，不同活动任务不得复用。按kind独立任务/actor/期限，同类替换/取消/到期仅影响本类，全局stop清全部。
+TTL限制受理，tracking_duration_ms控制持续，0/省略等取消或替换。command_clock_offset_ms方向是接收机减来源机；未知时不按抵达时间给旧消息续期。
+控制队列128、管理32独立，每轮最多32/4；ASR队列64。多人speaker绑定需可靠上游，视觉实体不是声源证明，二维pointing/held不是深度/接触证明。
+停止没有超时：clear_tracking target=face或visual/all后，Face一直输出[]，直到再收到track_face；全局stop还暂停Object空闲输出，手势在任一track_*受理前一律stop。
+ASR也会变成命令：每条{"type":"asr"}都经关键词路由，含"停止/取消"即全局stop，含"书/车/杯/手机"等即无期限物体任务（查询为整句）。如不希望闲聊触发，上游应只发结构化vision.command，或过滤后再发ASR。
+track_face的name/reference=speaker/pointing不改变Face输出（仍为最大脸），HTTP状态有任意脸即found。多人在场且无speaker_*字段时，pointing/held命令会被拒为actor_ambiguous。
+
+六、HTTP
+默认监听0.0.0.0:8766，本机http://127.0.0.1:8766，远端用算法机实际IP。
+管理/视觉状态需Authorization: Bearer <token>；优先VISION_FACE_API_TOKEN，否则正常启动读取/生成runtime_state/face_api.token。/health免鉴权，未ready为503。
+POST /api/face/register，GET /api/face/register/{face_id}
+POST /api/face/delete，GET /api/face/delete/{face_id}
+POST /api/face/cancel，GET /api/face/cancel/{face_id}
+GET /api/vision/state
+face_id是稳定人员编号，HTTP request_id是兼容别名；房间request_id是一次任务。202仅内存队列受理，查询完成状态。SQLite记录不等于重启重放，未完成操作重启标failed/runtime_restarted。
+注册staging/后台索引，默认总120秒、采样无进展30秒。删除过滤已有特征，可有cleanup_pending。commands按任务保存结果，interaction.task是最近任务摘要；entities过期清空。普通Face found仅可见，identify未知仍searching，引用人与最大脸不一致ambiguous。
+
+七、配置/启动与验证
+部署BAT将参数传入Python；直启Python不自动读取BAT默认值。Unified配置由unified_runtime/config.json及CLI控制，旧Face/Object camera/communication不替代它。
+VLM BAT/监督器仅传LiveKit URL和输出URL；改LIVEKIT_ROOM/SOURCE_IDENTITY还必须同步visual_llm_runtime/config.json。
+常规入口默认预检LM Studio，失败会阻止全套窗口启动；可在CMD设ENABLE_VISUAL_LLM=0。监督器管理三个进程，Unified headless；VLM主要仅存活监控；任一子进程5分钟内重启满5次，监督器会停止全部子进程（LM Studio不可用时VLM约60秒耗尽）。旧Attention默认false，依赖丰富协议，不可直接视为精简流兼容层。
+本次556项离线、3项Node通过，camera配置/FFmpeg预检通过，依赖元数据6项偏差；未改环境、未打开真实相机/生产房间、未验收真实LM Studio或机器人动作。详见docs/代码与文档核对记录.md。

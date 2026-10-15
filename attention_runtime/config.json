@@ -1,0 +1,33 @@
+{
+  "enabled": false,
+  "_enabled说明": "生产默认false：人脸注意力已在Unified内部完成，房间只保留约定的精简vision.perception消息，不再额外发布vision.execution。此独立进程仅保留作旧协议调试，手动启用会产生额外房间消息。",
+  "policy": {
+    "_说明": "以下参数只控制云端Attention的目标选择、坐标时效、丢失保持和身份重获，不改变Face/Object/Gesture感知结果，也不负责舵机死区、机械平滑或物理映射。",
+    "ambient_face_enabled": true,
+    "_ambient_face_enabled说明": "true表示没有明确追踪命令时，Attention自动选择稳定出现的人脸作为注视目标；clear_tracking会暂停自动注视，下一条明确track命令恢复。",
+    "ambient_face_stable_ms": 500,
+    "_ambient_face_stable_ms说明": "新出现的人脸至少稳定存在多少毫秒后才允许成为自动注视目标，用于过滤瞬时误检。",
+    "ambient_face_stable_frames": 3,
+    "_ambient_face_stable_frames说明": "新人脸还必须在至少多少个不同视频帧中连续出现；Attention循环重复读取同一帧不会重复计数，并与stable_ms同时满足。",
+    "ambient_face_target_hold_ms": 1200,
+    "_ambient_face_target_hold_ms说明": "多人同框时，环境注视或无具体姓名/ID的普通track_face目标至少保持多少毫秒后才允许切换；明确点名、track_id、同画面指向和更高优先级命令不受此参数限制。",
+    "ambient_face_switch_margin": 0.15,
+    "_ambient_face_switch_margin说明": "普通多人切换时，新候选分数至少高出当前目标多少才允许挑战，数值越大越不容易跳人。",
+    "ambient_face_switch_confirm_frames": 5,
+    "_ambient_face_switch_confirm_frames说明": "普通多人切换时，同一新候选必须在多少个不同视频帧中连续胜出；明确点名、同画面指向和更高优先级命令不等待该门槛。",
+    "ambient_face_memory_ms": 2500,
+    "_ambient_face_memory_ms说明": "短时遮挡后保留人脸track_id稳定出现历史的时长，便于同一目标恢复时直接重获。",
+    "execution_coordinate_max_age_ms": 350,
+    "_execution_coordinate_max_age_ms说明": "最后一帧目标观测超过多少毫秒后禁止继续发送tracking坐标，改为无坐标hold；轨迹仍可在场景缓存中等待重获。",
+    "lost_hold_ms": 600,
+    "_lost_hold_ms说明": "已锁定目标短时丢失后输出hold状态的时长；hold不携带旧bbox或center坐标，超时后环境注视转idle、明确命令转lost。",
+    "target_reacquire_memory_ms": 2500,
+    "_target_reacquire_memory_ms说明": "hold结束后继续只保留目标身份的重获窗口；期间不输出旧坐标。相同track_id或唯一确认的同名人脸返回时优先恢复原目标。"
+  },
+  "output": {
+    "active_heartbeat_ms": 500,
+    "idle_heartbeat_ms": 2000,
+    "lost_heartbeat_ms": 1000,
+    "_说明": "目标坐标变化时立即发布；重复idle/lost仅按较慢心跳发送，避免无意义事件洪泛。"
+  }
+}

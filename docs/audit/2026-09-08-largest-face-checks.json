@@ -1,0 +1,14 @@
+{
+  "checked_at": "2026-09-08T02:53:56.253839+00:00",
+  "project": "standalone_vision_单",
+  "passed": true,
+  "python_tests": 488,
+  "python_syntax_files": 117,
+  "source_manifest_files": 12,
+  "source_sha256_verified": true,
+  "patch_dry_run_passed": true,
+  "markdown_files": 14,
+  "local_links_checked": 133,
+  "missing_links": [],
+  "production_camera_rooms_gallery_used": false
+}

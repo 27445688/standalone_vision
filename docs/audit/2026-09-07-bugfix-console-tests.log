@@ -1,0 +1,11 @@
+✔ late close from replaced socket preserves current heartbeat (6.044167ms)
+✔ late welcome from replaced socket cannot subscribe current connection (0.996125ms)
+✔ late error and open cannot change current status or heartbeat (1.127ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 82.8445

@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>视觉房间测试台</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #0f0f23;
+      --surface: #17172a;
+      --surface-raised: #202038;
+      --border: #40405d;
+      --text: #f8fafc;
+      --muted: #a7afc2;
+      --primary: #818cf8;
+      --accent: #fb923c;
+      --success: #34d399;
+      --danger: #f87171;
+      --warning: #fbbf24;
+      --focus: #c7d2fe;
+      --radius: 12px;
+      font-family: Inter, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    button,
+    input,
+    select,
+    textarea { font: inherit; }
+
+    button,
+    input,
+    select,
+    textarea {
+      min-height: 44px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-raised);
+      color: var(--text);
+    }
+
+    input,
+    select,
+    textarea { width: 100%; padding: 9px 11px; }
+
+    textarea { min-height: 96px; resize: vertical; }
+
+    button {
+      padding: 9px 16px;
+      cursor: pointer;
+      font-weight: 650;
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+    }
+
+    button:hover { border-color: var(--primary); }
+    button:disabled { cursor: not-allowed; opacity: 0.5; }
+
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 12px;
+      top: -80px;
+      z-index: 10;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--text);
+      color: var(--background);
+    }
+
+    .skip-link:focus { top: 12px; }
+
+    .page {
+      width: min(1440px, 100%);
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 20px;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 6px; font-size: clamp(1.55rem, 4vw, 2.1rem); }
+    h2 { margin-bottom: 4px; font-size: 1.12rem; }
+    h3 { margin-bottom: 8px; font-size: 1rem; }
+    .subtitle, .helper { color: var(--muted); }
+    .subtitle { margin: 0; max-width: 72ch; }
+    .helper { margin: 6px 0 0; font-size: 0.86rem; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 32px;
+      padding: 4px 10px;
+      border: 1px solid #4f46e5;
+      border-radius: 999px;
+      color: #c7d2fe;
+      background: #1e1b4b;
+      white-space: nowrap;
+      font-size: 0.83rem;
+      font-weight: 700;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-body { padding: 18px; }
+
+    .connection-card { margin-bottom: 18px; }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .server-grid { grid-template-columns: 0.7fr 2fr 0.8fr; }
+    .rooms-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 14px; }
+    .workspace-grid { grid-template-columns: minmax(330px, 0.8fr) minmax(460px, 1.35fr); }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      color: #dbe2f2;
+      font-size: 0.88rem;
+      font-weight: 650;
+    }
+
+    .actions,
+    .toolbar,
+    .status-list,
+    .counters,
+    .tab-list {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .actions { margin-top: 16px; }
+
+    .button-primary {
+      border-color: #6366f1;
+      background: #4f46e5;
+      color: #fff;
+    }
+
+    .button-primary:hover { background: #6366f1; }
+    .button-danger { border-color: #7f1d1d; color: #fecaca; }
+
+    .status-list {
+      justify-content: flex-end;
+      margin-top: 16px;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 34px;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 650;
+    }
+
+    .status::before {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+      content: "";
+    }
+
+    .status[data-state="connected"] { color: #a7f3d0; }
+    .status[data-state="connected"]::before { background: var(--success); }
+    .status[data-state="connecting"] { color: #fde68a; }
+    .status[data-state="connecting"]::before { background: var(--warning); }
+    .status[data-state="error"] { color: #fecaca; }
+    .status[data-state="error"]::before { background: var(--danger); }
+
+    .url-preview {
+      margin-top: 12px;
+      padding: 10px 12px;
+      overflow-wrap: anywhere;
+      border-left: 3px solid var(--primary);
+      background: #111126;
+      color: #c7d2fe;
+      font: 0.82rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    .tab-list { margin-bottom: 16px; }
+
+    .tab-button[aria-selected="true"] {
+      border-color: #6366f1;
+      background: #312e81;
+      color: #fff;
+    }
+
+    [hidden] { display: none !important; }
+
+    details {
+      margin-top: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    summary { cursor: pointer; color: #c7d2fe; font-weight: 650; }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      gap: 9px;
+      margin-top: 24px;
+    }
+
+    .checkbox-row input { width: 20px; min-height: 20px; accent-color: #6366f1; }
+    .checkbox-row label { margin: 0; }
+
+    .monitor-card { min-width: 0; }
+    .monitor-card .card-header { align-items: flex-start; }
+    .toolbar { justify-content: flex-end; }
+    .toolbar select { width: auto; min-width: 150px; }
+    .toolbar input { width: min(220px, 100%); }
+
+    .counter {
+      min-height: 30px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--surface-raised);
+      color: var(--muted);
+      font: 0.78rem/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    .log-list {
+      min-height: 420px;
+      max-height: 70vh;
+      overflow: auto;
+      scrollbar-gutter: stable;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #0b0b18;
+    }
+
+    .empty-state {
+      display: grid;
+      min-height: 280px;
+      place-items: center;
+      padding: 28px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .log-item {
+      min-width: 0;
+      border-bottom: 1px solid #292941;
+    }
+    .log-item:last-child { border-bottom: 0; }
+    .log-item summary {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto auto auto minmax(0, 1fr);
+      gap: 9px;
+      align-items: center;
+      padding: 9px 11px 9px 29px;
+      list-style: none;
+    }
+    .log-item summary::-webkit-details-marker { display: none; }
+    .log-item summary::before {
+      position: absolute;
+      left: 13px;
+      top: 50%;
+      width: 7px;
+      height: 7px;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      color: var(--primary);
+      content: "";
+      transform: translateY(-65%) rotate(-45deg);
+      transition: transform 160ms ease;
+    }
+    .log-item[open] summary::before {
+      transform: translateY(-35%) rotate(45deg);
+    }
+    .log-time { color: #94a3b8; font: 0.75rem ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .log-room { color: #cbd5e1; font-size: 0.77rem; }
+    .log-preview {
+      min-width: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      color: #cbd5e1;
+      font: 0.77rem ui-monospace, SFMono-Regular, Consolas, monospace;
+      text-overflow: clip;
+      white-space: nowrap;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      touch-action: pan-x pan-y;
+    }
+
+    /* Keep long JSON inside the message row so it can be inspected without
+       changing the log list's vertical scrolling behavior. */
+    .log-detail {
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      touch-action: pan-x pan-y;
+    }
+
+    .log-detail pre {
+      width: max-content;
+      min-width: 100%;
+      max-width: none;
+      overflow: visible;
+      white-space: pre;
+      overflow-wrap: normal;
+    }
+
+    .log-detail pre:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: -3px;
+    }
+
+    .category {
+      padding: 2px 7px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 0.7rem;
+      letter-spacing: 0.025em;
+    }
+
+    .category-perception { border-color: #2563eb; color: #bfdbfe; }
+    .category-execution { border-color: #059669; color: #a7f3d0; }
+    .category-control { border-color: #64748b; color: #e2e8f0; }
+    .category-command { border-color: #c2410c; color: #fed7aa; }
+    .category-other { border-color: #9333ea; color: #e9d5ff; }
+
+    pre {
+      margin: 0;
+      padding: 12px;
+      overflow: auto;
+      border-top: 1px solid #292941;
+      color: #dbeafe;
+      font: 0.78rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .notice {
+      margin-top: 18px;
+      padding: 12px 14px;
+      border: 1px solid #854d0e;
+      border-radius: 9px;
+      background: #291b0a;
+      color: #fde68a;
+      font-size: 0.86rem;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 20;
+      width: min(420px, calc(100vw - 40px));
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #27273b;
+      box-shadow: 0 12px 30px rgb(0 0 0 / 30%);
+    }
+
+    .toast[data-kind="success"] { border-color: #059669; }
+    .toast[data-kind="error"] { border-color: #dc2626; }
+
+    @media (max-width: 960px) {
+      .workspace-grid { grid-template-columns: 1fr; }
+      .rooms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .monitor-card .card-header { flex-direction: column; }
+      .toolbar { justify-content: flex-start; }
+    }
+
+    @media (max-width: 620px) {
+      .page { padding: 16px; }
+      header { flex-direction: column; }
+      .server-grid, .rooms-grid, .form-grid { grid-template-columns: 1fr; }
+      .status-list { justify-content: flex-start; }
+      .toolbar, .toolbar input, .toolbar select { width: 100%; }
+      .toolbar button { flex: 1; }
+      .log-item summary { grid-template-columns: auto auto 1fr; }
+      .log-preview { grid-column: 1 / -1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <div class="page">
+    <header>
+      <div>
+        <h1>视觉房间测试台</h1>
+        <p class="subtitle">浏览器直连 WebSocket：向 reb_main 模拟 ASR/视觉命令，同时观察 reb_visualdata 的完整感知与云端视觉决策结果；vision.execution 不是舵机命令。</p>
+      </div>
+      <span class="badge">零依赖 · 不经过代理</span>
+    </header>
+
+    <main id="main-content">
+      <section class="card connection-card" aria-labelledby="connection-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="connection-heading">房间连接</h2>
+            <p class="helper">生产只保留视频流、ASR/命令和结果三个房间；本页面连接命令房间和结果房间。</p>
+          </div>
+          <div class="status-list" aria-label="连接状态">
+            <span id="main-status" class="status" data-state="closed">reb_main：未连接</span>
+            <span id="visual-status" class="status" data-state="closed">reb_visualdata：未连接</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="grid server-grid">
+            <div>
+              <label for="scheme">协议</label>
+              <select id="scheme">
+                <option value="ws">ws</option>
+                <option value="wss">wss</option>
+              </select>
+            </div>
+            <div>
+              <label for="host">服务器 Host</label>
+              <input id="host" value="192.168.1.19" spellcheck="false" inputmode="url">
+            </div>
+            <div>
+              <label for="port">端口</label>
+              <input id="port" type="number" min="1" max="65535" value="8090" inputmode="numeric">
+            </div>
+          </div>
+
+          <div class="grid rooms-grid">
+            <div>
+              <label for="vision-room">统一视频流房间</label>
+              <input id="vision-room" value="reb_vision" spellcheck="false">
+            </div>
+            <div>
+              <label for="main-room">ASR/命令房间</label>
+              <input id="main-room" value="reb_main" spellcheck="false">
+            </div>
+            <div>
+              <label for="visual-room">感知/云端决策房间</label>
+              <input id="visual-room" value="reb_visualdata" spellcheck="false">
+            </div>
+          </div>
+
+          <div id="url-preview" class="url-preview" aria-live="polite"></div>
+          <div class="actions">
+            <button id="connect-button" class="button-primary" type="button">连接命令与结果房间</button>
+            <button id="disconnect-button" class="button-danger" type="button">断开连接</button>
+            <button id="reset-config-button" type="button">恢复默认配置</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid workspace-grid">
+        <section class="card" aria-labelledby="command-heading">
+          <div class="card-header">
+            <div>
+              <h2 id="command-heading">模拟 reb_main 输入</h2>
+              <p class="helper">发送前会自动补充当前时间和唯一 request_id。</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="tab-list" role="tablist" aria-label="命令输入模式">
+              <button id="asr-tab" class="tab-button" type="button" role="tab" aria-selected="true" aria-controls="asr-panel">自然语言 ASR</button>
+              <button id="structured-tab" class="tab-button" type="button" role="tab" aria-selected="false" aria-controls="structured-panel">结构化命令</button>
+            </div>
+
+            <form id="asr-panel" role="tabpanel" aria-labelledby="asr-tab">
+              <label for="asr-text">ASR 文本</label>
+              <textarea id="asr-text" required placeholder="例如：看李佳 / 看桌上红色的杯子 / 停止追踪"></textarea>
+              <p class="helper">快捷键：Ctrl+Enter 或 Command+Enter 发送。</p>
+              <div class="actions">
+                <button class="button-primary" type="submit">发送 ASR</button>
+              </div>
+            </form>
+
+            <form id="structured-panel" role="tabpanel" aria-labelledby="structured-tab" hidden>
+              <div class="grid form-grid">
+                <div>
+                  <label for="action">action</label>
+                  <select id="action" required>
+                    <option value="track_face">track_face</option>
+                    <option value="track_object">track_object</option>
+                    <option value="track_visual">track_visual</option>
+                    <option value="track_gesture">track_gesture</option>
+                    <option value="clear_tracking">clear_tracking</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="target">target</label>
+                  <select id="target" required>
+                    <option value="face">face</option>
+                    <option value="object">object</option>
+                    <option value="visual">visual</option>
+                    <option value="gesture">gesture</option>
+                    <option value="all">all</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="query">query（可空）</label>
+                  <input id="query" placeholder="李佳 / 杯子 / 钢铁侠手办">
+                </div>
+                <div class="checkbox-row">
+                  <input id="gesture-required" type="checkbox">
+                  <label for="gesture-required">gesture_required（需要指向确认）</label>
+                </div>
+              </div>
+
+              <details>
+                <summary>高级可选字段</summary>
+                <div class="grid form-grid" style="margin-top: 12px;">
+                  <div>
+                    <label for="intent">intent</label>
+                    <input id="intent" placeholder="point_to_object / track_face">
+                  </div>
+                  <div>
+                    <label for="model-prompt">model_prompt</label>
+                    <input id="model-prompt" placeholder="red cup">
+                  </div>
+                  <div>
+                    <label for="source">source</label>
+                    <select id="source">
+                      <option value="">留空（默认 brain）</option>
+                      <option value="manual">manual</option>
+                      <option value="brain">brain</option>
+                      <option value="embedded">embedded</option>
+                      <option value="safety">safety</option>
+                      <option value="asr">asr</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="priority">priority（0–100）</label>
+                    <input id="priority" type="number" min="0" max="100" placeholder="留空按 source 默认">
+                  </div>
+                  <div>
+                    <label for="ttl-ms">ttl_ms</label>
+                    <input id="ttl-ms" type="number" min="100" max="120000" value="4000">
+                  </div>
+                </div>
+              </details>
+
+              <div class="actions">
+                <button class="button-primary" type="submit">发送 vision.command</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="card monitor-card" aria-labelledby="monitor-heading">
+          <div class="card-header">
+            <div>
+              <h2 id="monitor-heading">实时消息</h2>
+              <p class="helper">暂停只停止界面刷新，不会断开房间；最多保留最近 250 条。各类别按 latest-only 语义独立观察，Face/Object 不是原子合并；Attention 配置 enabled=false 时只会看到完整感知。</p>
+            </div>
+            <div class="toolbar" aria-label="消息控制">
+              <select id="category-filter" aria-label="按类型筛选">
+                <option value="ALL">全部类型</option>
+                <option value="PERCEPTION">vision.perception</option>
+                <option value="EXECUTION">vision.execution（云端视觉决策）</option>
+                <option value="CONTROL">CONTROL</option>
+                <option value="COMMAND">ASR / vision.command</option>
+                <option value="OTHER">其他</option>
+              </select>
+              <input id="text-filter" type="search" placeholder="搜索 JSON / 房间" aria-label="搜索消息">
+              <button id="pause-button" type="button" aria-pressed="false">暂停显示</button>
+              <button id="clear-button" type="button">清空</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="counters" aria-label="消息统计">
+              <span id="count-total" class="counter">全部 0</span>
+              <span id="count-perception" class="counter">感知 0</span>
+              <span id="count-execution" class="counter">云端决策 0</span>
+              <span id="count-control" class="counter">控制 0</span>
+            </div>
+            <div id="log-list" class="log-list" aria-live="polite" aria-relevant="additions">
+              <div class="empty-state">连接房间后，WELCOME、订阅回执和视觉消息会显示在这里。</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <p class="notice">若本页通过 HTTPS 打开，浏览器通常会阻止连接明文 ws://。请直接双击以 file:// 打开，或使用附带的 Windows 本地 HTTP 脚本；页面不会把数据发送到任何第三方服务。</p>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const DEFAULT_CONFIG = Object.freeze({
+        scheme: "ws",
+        host: "192.168.1.19",
+        port: "8090",
+        visionRoom: "reb_vision",
+        mainRoom: "reb_main",
+        visualRoom: "reb_visualdata"
+      });
+      const CONTROL_TYPES = new Set([
+        "WELCOME", "SUBSCRIBE", "UNSUBSCRIBE", "PING", "PONG",
+        "PRESENCE", "ACK", "ERROR"
+      ]);
+      const MAX_LOGS = 250;
+      const STORAGE_KEY = "vision-room-console-config-v2";
+      const HEARTBEAT_MS = 15000;
+
+      const elements = {
+        scheme: document.querySelector("#scheme"),
+        host: document.querySelector("#host"),
+        port: document.querySelector("#port"),
+        visionRoom: document.querySelector("#vision-room"),
+        mainRoom: document.querySelector("#main-room"),
+        visualRoom: document.querySelector("#visual-room"),
+        urlPreview: document.querySelector("#url-preview"),
+        mainStatus: document.querySelector("#main-status"),
+        visualStatus: document.querySelector("#visual-status"),
+        connectButton: document.querySelector("#connect-button"),
+        disconnectButton: document.querySelector("#disconnect-button"),
+        resetConfigButton: document.querySelector("#reset-config-button"),
+        asrTab: document.querySelector("#asr-tab"),
+        structuredTab: document.querySelector("#structured-tab"),
+        asrPanel: document.querySelector("#asr-panel"),
+        structuredPanel: document.querySelector("#structured-panel"),
+        asrText: document.querySelector("#asr-text"),
+        action: document.querySelector("#action"),
+        target: document.querySelector("#target"),
+        query: document.querySelector("#query"),
+        gestureRequired: document.querySelector("#gesture-required"),
+        intent: document.querySelector("#intent"),
+        modelPrompt: document.querySelector("#model-prompt"),
+        source: document.querySelector("#source"),
+        priority: document.querySelector("#priority"),
+        ttlMs: document.querySelector("#ttl-ms"),
+        categoryFilter: document.querySelector("#category-filter"),
+        textFilter: document.querySelector("#text-filter"),
+        pauseButton: document.querySelector("#pause-button"),
+        clearButton: document.querySelector("#clear-button"),
+        logList: document.querySelector("#log-list"),
+        countTotal: document.querySelector("#count-total"),
+        countPerception: document.querySelector("#count-perception"),
+        countExecution: document.querySelector("#count-execution"),
+        countControl: document.querySelector("#count-control"),
+        toast: document.querySelector("#toast")
+      };
+
+      const state = {
+        sockets: { main: null, visual: null },
+        heartbeatTimers: { main: null, visual: null },
+        logs: [],
+        counts: { total: 0, perception: 0, execution: 0, control: 0 },
+        paused: false,
+        renderScheduled: false,
+        toastTimer: null
+      };
+
+      function readConfig() {
+        return {
+          scheme: String(elements.scheme.value || DEFAULT_CONFIG.scheme).trim(),
+          host: String(elements.host.value || DEFAULT_CONFIG.host).trim(),
+          port: String(elements.port.value || DEFAULT_CONFIG.port).trim(),
+          visionRoom: String(elements.visionRoom.value || DEFAULT_CONFIG.visionRoom).trim(),
+          mainRoom: String(elements.mainRoom.value || DEFAULT_CONFIG.mainRoom).trim(),
+          visualRoom: String(elements.visualRoom.value || DEFAULT_CONFIG.visualRoom).trim()
+        };
+      }
+
+      function applyConfig(config) {
+        for (const key of Object.keys(DEFAULT_CONFIG)) {
+          elements[key].value = String(config[key] || DEFAULT_CONFIG[key]);
+        }
+        updateUrlPreview();
+      }
+
+      function roomUrl(roomName) {
+        const config = readConfig();
+        const room = encodeURIComponent(String(roomName || "").trim());
+        return `${config.scheme}://${config.host}:${config.port}/robot/room/${room}`;
+      }
+
+      function updateUrlPreview() {
+        const config = readConfig();
+        elements.urlPreview.textContent = [
+          `Video: ${roomUrl(config.visionRoom)}`,
+          `Command: ${roomUrl(config.mainRoom)}`,
+          `Output: ${roomUrl(config.visualRoom)}`
+        ].join("\n");
+      }
+
+      function saveConfig() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(readConfig()));
+        } catch (_) {
+          // file:// privacy settings may disable localStorage; the page still works.
+        }
+      }
+
+      function loadConfig() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+          applyConfig(saved && typeof saved === "object" ? saved : DEFAULT_CONFIG);
+        } catch (_) {
+          applyConfig(DEFAULT_CONFIG);
+        }
+      }
+
+      function setConnectionStatus(channel, status, detail) {
+        const element = channel === "main" ? elements.mainStatus : elements.visualStatus;
+        const config = readConfig();
+        const label = channel === "main" ? config.mainRoom : config.visualRoom;
+        const stateLabel = {
+          connected: "已连接",
+          connecting: "连接中",
+          error: "连接失败",
+          closed: "未连接"
+        }[status] || status;
+        element.dataset.state = status;
+        element.textContent = `${label}：${stateLabel}${detail ? `（${detail}）` : ""}`;
+      }
+
+      function showToast(message, kind = "success") {
+        clearTimeout(state.toastTimer);
+        elements.toast.textContent = message;
+        elements.toast.dataset.kind = kind;
+        elements.toast.hidden = false;
+        state.toastTimer = setTimeout(() => {
+          elements.toast.hidden = true;
+        }, 4200);
+      }
+
+      function categoryFor(payload) {
+        const type = payload && typeof payload === "object"
+          ? String(payload.type || payload.message_type || "")
+          : "";
+        if (type === "vision.perception") return "PERCEPTION";
+        if (type === "vision.execution") return "EXECUTION";
+        if (CONTROL_TYPES.has(type.toUpperCase())) return "CONTROL";
+        if (type === "asr" || type === "vision.command") return "COMMAND";
+        return "OTHER";
+      }
+
+      function safeJson(payload) {
+        if (typeof payload === "string") return payload;
+        try {
+          return JSON.stringify(payload, null, 2);
+        } catch (_) {
+          return String(payload);
+        }
+      }
+
+      function addLog({ channel, direction, payload, category, preview }) {
+        const text = safeJson(payload);
+        const resolvedCategory = category || categoryFor(payload);
+        state.logs.unshift({
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          timestamp: new Date(),
+          channel,
+          direction,
+          category: resolvedCategory,
+          preview: preview || text.replace(/\s+/g, " ").slice(0, 180),
+          text
+        });
+        if (state.logs.length > MAX_LOGS) state.logs.length = MAX_LOGS;
+
+        state.counts.total += 1;
+        if (resolvedCategory === "PERCEPTION") state.counts.perception += 1;
+        if (resolvedCategory === "EXECUTION") state.counts.execution += 1;
+        if (resolvedCategory === "CONTROL") state.counts.control += 1;
+        updateCounters();
+        scheduleRender();
+      }
+
+      function updateCounters() {
+        elements.countTotal.textContent = `全部 ${state.counts.total}`;
+        elements.countPerception.textContent = `感知 ${state.counts.perception}`;
+        elements.countExecution.textContent = `云端决策 ${state.counts.execution}`;
+        elements.countControl.textContent = `控制 ${state.counts.control}`;
+      }
+
+      function scheduleRender() {
+        if (state.paused || state.renderScheduled) return;
+        state.renderScheduled = true;
+        setTimeout(() => {
+          state.renderScheduled = false;
+          renderLogs();
+        }, 120);
+      }
+
+      function renderLogs() {
+        const category = elements.categoryFilter.value;
+        const query = elements.textFilter.value.trim().toLowerCase();
+        const viewState = new Map();
+        for (const item of elements.logList.querySelectorAll("details[data-log-id]")) {
+          const detail = item.querySelector(".log-detail");
+          const preview = item.querySelector(".log-preview");
+          viewState.set(item.dataset.logId, {
+            open: item.open,
+            scrollLeft: detail ? detail.scrollLeft : 0,
+            previewScrollLeft: preview ? preview.scrollLeft : 0
+          });
+        }
+        const visible = state.logs.filter((entry) => {
+          if (category !== "ALL" && entry.category !== category) return false;
+          if (!query) return true;
+          return `${entry.channel} ${entry.direction} ${entry.preview} ${entry.text}`
+            .toLowerCase()
+            .includes(query);
+        }).slice(0, 100);
+
+        elements.logList.replaceChildren();
+        if (!visible.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          empty.textContent = state.logs.length
+            ? "当前筛选条件没有匹配消息。"
+            : "连接房间后，WELCOME、订阅回执和视觉消息会显示在这里。";
+          elements.logList.appendChild(empty);
+          return;
+        }
+
+        const fragment = document.createDocumentFragment();
+        for (const entry of visible) {
+          const details = document.createElement("details");
+          details.className = "log-item";
+          details.dataset.logId = entry.id;
+          details.open = Boolean(viewState.get(entry.id)?.open);
+
+          const summary = document.createElement("summary");
+          summary.title = "展开查看完整消息";
+          const time = document.createElement("span");
+          const categoryBadge = document.createElement("span");
+          const room = document.createElement("span");
+          const preview = document.createElement("span");
+
+          time.className = "log-time";
+          time.textContent = entry.timestamp.toLocaleTimeString("zh-CN", { hour12: false });
+          categoryBadge.className = `category category-${entry.category.toLowerCase()}`;
+          categoryBadge.textContent = entry.category;
+          room.className = "log-room";
+          room.textContent = `${entry.direction} ${entry.channel}`;
+          preview.className = "log-preview";
+          preview.textContent = entry.preview;
+
+          summary.append(time, categoryBadge, room, preview);
+          const detail = document.createElement("div");
+          detail.className = "log-detail";
+          detail.setAttribute("role", "region");
+          detail.setAttribute("aria-label", `${entry.category} 完整消息`);
+          const pre = document.createElement("pre");
+          pre.tabIndex = 0;
+          pre.setAttribute("aria-label", "完整消息内容，可横向滚动查看");
+          pre.textContent = entry.text;
+          detail.appendChild(pre);
+          details.append(summary, detail);
+          fragment.appendChild(details);
+
+          const priorView = viewState.get(entry.id);
+          if (priorView && (priorView.scrollLeft > 0 || priorView.previewScrollLeft > 0)) {
+            requestAnimationFrame(() => {
+              detail.scrollLeft = priorView.scrollLeft;
+              preview.scrollLeft = priorView.previewScrollLeft;
+            });
+          }
+        }
+        elements.logList.appendChild(fragment);
+      }
+
+      function socketReady(channel) {
+        const socket = state.sockets[channel];
+        return socket && socket.readyState === WebSocket.OPEN;
+      }
+
+      function sendJson(channel, payload, { log = true } = {}) {
+        if (!socketReady(channel)) {
+          showToast(`${channel === "main" ? "reb_main" : "reb_visualdata"} 尚未连接`, "error");
+          return false;
+        }
+        state.sockets[channel].send(JSON.stringify(payload));
+        if (log) {
+          addLog({ channel, direction: "OUT", payload });
+        }
+        return true;
+      }
+
+      function sendSubscription(channel) {
+        sendJson(channel, {
+          type: "SUBSCRIBE",
+          data: { types: ["*"] },
+          ts: Date.now()
+        });
+      }
+
+      function startHeartbeat(channel) {
+        stopHeartbeat(channel);
+        state.heartbeatTimers[channel] = setInterval(() => {
+          sendJson(channel, { type: "PING", ts: Date.now() }, { log: false });
+        }, HEARTBEAT_MS);
+      }
+
+      function stopHeartbeat(channel) {
+        if (state.heartbeatTimers[channel]) {
+          clearInterval(state.heartbeatTimers[channel]);
+          state.heartbeatTimers[channel] = null;
+        }
+      }
+
+      function decodeIncoming(data) {
+        if (typeof data === "string") {
+          try {
+            return JSON.parse(data);
+          } catch (_) {
+            return data;
+          }
+        }
+        if (data instanceof ArrayBuffer) {
+          return `[binary ${data.byteLength} bytes]`;
+        }
+        if (data instanceof Blob) {
+          return `[binary Blob ${data.size} bytes]`;
+        }
+        return String(data);
+      }
+
+      function handleIncoming(channel, data) {
+        const payload = decodeIncoming(data);
+        addLog({ channel, direction: "IN", payload });
+        if (payload && typeof payload === "object" && String(payload.type).toUpperCase() === "WELCOME") {
+          sendSubscription(channel);
+        }
+      }
+
+      function connectChannel(channel, url) {
+        disconnectChannel(channel);
+        setConnectionStatus(channel, "connecting");
+        let socket;
+        try {
+          socket = new WebSocket(url);
+        } catch (error) {
+          setConnectionStatus(channel, "error", error.message);
+          addLog({ channel, direction: "LOCAL", category: "CONTROL", payload: { event: "connection_error", message: error.message } });
+          return;
+        }
+        socket.binaryType = "arraybuffer";
+        state.sockets[channel] = socket;
+
+        socket.addEventListener("open", () => {
+          if (state.sockets[channel] !== socket) return;
+          setConnectionStatus(channel, "connected");
+          addLog({ channel, direction: "LOCAL", category: "CONTROL", payload: { event: "socket_open", url } });
+          startHeartbeat(channel);
+        });
+        socket.addEventListener("message", (event) => {
+          if (state.sockets[channel] !== socket) return;
+          handleIncoming(channel, event.data);
+        });
+        socket.addEventListener("error", () => {
+          if (state.sockets[channel] !== socket) return;
+          setConnectionStatus(channel, "error");
+          addLog({ channel, direction: "LOCAL", category: "CONTROL", payload: { event: "socket_error", url } });
+        });
+        socket.addEventListener("close", (event) => {
+          if (state.sockets[channel] !== socket) return;
+          stopHeartbeat(channel);
+          const isCurrentSocket = state.sockets[channel] === socket;
+          if (isCurrentSocket) {
+            state.sockets[channel] = null;
+            setConnectionStatus(channel, "closed", event.code ? `code ${event.code}` : "");
+          }
+          addLog({
+            channel,
+            direction: "LOCAL",
+            category: "CONTROL",
+            payload: {
+              event: "socket_close",
+              code: event.code,
+              reason: event.reason || "",
+              current_socket: isCurrentSocket
+            }
+          });
+        });
+      }
+
+      function disconnectChannel(channel) {
+        stopHeartbeat(channel);
+        const socket = state.sockets[channel];
+        state.sockets[channel] = null;
+        if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, "manual disconnect");
+        setConnectionStatus(channel, "closed");
+      }
+
+      function connectAll() {
+        const config = readConfig();
+        if (!config.host || !config.port || !config.mainRoom || !config.visualRoom) {
+          showToast("请完整填写 Host、端口、reb_main 和 reb_visualdata 房间名", "error");
+          return;
+        }
+        saveConfig();
+        connectChannel("main", roomUrl(config.mainRoom));
+        connectChannel("visual", roomUrl(config.visualRoom));
+      }
+
+      function disconnectAll() {
+        disconnectChannel("main");
+        disconnectChannel("visual");
+      }
+
+      function requestId(prefix) {
+        const random = Math.random().toString(36).slice(2, 8);
+        return `web_${prefix}_${Date.now()}_${random}`;
+      }
+
+      function switchTab(mode) {
+        const asrActive = mode === "asr";
+        elements.asrTab.setAttribute("aria-selected", String(asrActive));
+        elements.structuredTab.setAttribute("aria-selected", String(!asrActive));
+        elements.asrPanel.hidden = !asrActive;
+        elements.structuredPanel.hidden = asrActive;
+        (asrActive ? elements.asrText : elements.action).focus();
+      }
+
+      function submitAsr(event) {
+        event.preventDefault();
+        const text = elements.asrText.value.trim();
+        if (!text) {
+          showToast("请输入 ASR 文本", "error");
+          elements.asrText.focus();
+          return;
+        }
+        const timestamp = Date.now();
+        const payload = {
+          type: "asr",
+          text,
+          timestamp_ms: timestamp,
+          request_id: requestId("asr")
+        };
+        if (sendJson("main", payload)) showToast("ASR 已发送到 reb_main");
+      }
+
+      function optionalText(element) {
+        return String(element.value || "").trim();
+      }
+
+      function submitStructured(event) {
+        event.preventDefault();
+        const timestamp = Date.now();
+        const payload = {
+          type: "vision.command",
+          action: elements.action.value,
+          target: elements.target.value,
+          gesture_required: elements.gestureRequired.checked,
+          timestamp_ms: timestamp,
+          request_id: requestId("command")
+        };
+
+        const query = optionalText(elements.query);
+        const intent = optionalText(elements.intent);
+        const modelPrompt = optionalText(elements.modelPrompt);
+        const source = optionalText(elements.source);
+        const priority = optionalText(elements.priority);
+        const ttlMs = optionalText(elements.ttlMs);
+
+        if (query) payload.query = query;
+        if (intent) payload.intent = intent;
+        if (modelPrompt) payload.model_prompt = modelPrompt;
+        if (source) payload.source = source;
+        if (priority) payload.priority = Number(priority);
+        if (ttlMs) payload.ttl_ms = Number(ttlMs);
+
+        if (sendJson("main", payload)) showToast("vision.command 已发送到 reb_main");
+      }
+
+      function syncStructuredDefaults() {
+        const targetByAction = {
+          track_face: "face",
+          track_object: "object",
+          track_visual: "visual",
+          track_gesture: "gesture",
+          clear_tracking: "visual"
+        };
+        elements.target.value = targetByAction[elements.action.value] || elements.target.value;
+        if (elements.action.value === "clear_tracking") {
+          elements.query.value = "";
+          elements.gestureRequired.checked = false;
+        }
+      }
+
+      const configInputs = [
+        elements.scheme, elements.host, elements.port, elements.visionRoom,
+        elements.mainRoom, elements.visualRoom
+      ];
+      for (const input of configInputs) {
+        input.addEventListener("input", updateUrlPreview);
+        input.addEventListener("change", updateUrlPreview);
+      }
+
+      elements.connectButton.addEventListener("click", connectAll);
+      elements.disconnectButton.addEventListener("click", disconnectAll);
+      elements.resetConfigButton.addEventListener("click", () => {
+        applyConfig(DEFAULT_CONFIG);
+        saveConfig();
+        showToast("已恢复默认房间配置");
+      });
+      elements.asrTab.addEventListener("click", () => switchTab("asr"));
+      elements.structuredTab.addEventListener("click", () => switchTab("structured"));
+      elements.asrPanel.addEventListener("submit", submitAsr);
+      elements.structuredPanel.addEventListener("submit", submitStructured);
+      elements.asrText.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          elements.asrPanel.requestSubmit();
+        }
+      });
+      elements.action.addEventListener("change", syncStructuredDefaults);
+      elements.categoryFilter.addEventListener("change", renderLogs);
+      elements.textFilter.addEventListener("input", renderLogs);
+      elements.pauseButton.addEventListener("click", () => {
+        state.paused = !state.paused;
+        elements.pauseButton.setAttribute("aria-pressed", String(state.paused));
+        elements.pauseButton.textContent = state.paused ? "继续显示" : "暂停显示";
+        if (!state.paused) renderLogs();
+      });
+      elements.clearButton.addEventListener("click", () => {
+        state.logs = [];
+        state.counts = { total: 0, perception: 0, execution: 0, control: 0 };
+        updateCounters();
+        renderLogs();
+      });
+      window.addEventListener("beforeunload", disconnectAll);
+
+      loadConfig();
+      updateCounters();
+      renderLogs();
+    })();
+  </script>
+</body>
+</html>

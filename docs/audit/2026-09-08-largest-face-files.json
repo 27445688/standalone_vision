@@ -1,0 +1,79 @@
+{
+  "created_at": "2026-09-08T02:52:33.205366+00:00",
+  "project": "standalone_vision_单",
+  "scope": "source/config/tests; documents and runtime gallery excluded",
+  "files": [
+    {
+      "path": "common/test_config_ownership.py",
+      "change": "modified",
+      "before_sha256": "5d667651bc63ace59e81c6f338d5038def59bd054ed1cdc920004324cf2e027f",
+      "after_sha256": "f4522575d25af652f06846bea38dbeaee3e12b1659990a37830e83457a49d4ef"
+    },
+    {
+      "path": "unified_runtime/config.json",
+      "change": "modified",
+      "before_sha256": "f492f75935bc8a863f58a74244705f8aa8ca8ec48738b8d06337ec5d2321a4d5",
+      "after_sha256": "44037689e2e4761c0f1d3c6952f716f2a91d71e066af897f911c76e8ed337075"
+    },
+    {
+      "path": "unified_runtime/face_attention.py",
+      "change": "modified",
+      "before_sha256": "38d1a368589fe9f3eaafae0849950e666be53b305134b5f8b79ef205a8980575",
+      "after_sha256": "df920965e9fea2321d6f11176a10968c205ef4d7e15c8c146a07762d0feaef44"
+    },
+    {
+      "path": "unified_runtime/interaction_context.py",
+      "change": "modified",
+      "before_sha256": "6f34b8045bf224408b7fb6c60ddbbe857cc456dd1db92e066e9c7661a482b9e2",
+      "after_sha256": "1435fbd456750538f7784544bafe0974d04054fbc9a1793a720936f8a36b1b92"
+    },
+    {
+      "path": "unified_runtime/main.py",
+      "change": "modified",
+      "before_sha256": "0189f0a4a1eb1ecfb8c862a487f4bab21192d5a54099618164e93637ae1aa2ed",
+      "after_sha256": "6e4d858232671cdb93cdee07d8646c0f71099e4d02df652e5e43e10dd4837b5f"
+    },
+    {
+      "path": "unified_runtime/output_projection.py",
+      "change": "modified",
+      "before_sha256": "4e8ae74b874c2e3f266dadd8565585a3ffe363670e5fd07681cd26aef576f6db",
+      "after_sha256": "37e74ee184bdf0305f2c53d6d4536ca919144c001f8a3c3b6c3b737367cca231"
+    },
+    {
+      "path": "unified_runtime/runtime_status.py",
+      "change": "modified",
+      "before_sha256": "4bf43cb690e6062aef7eb964eec10c581945fc7579d528c74dfdfb8d2d996495",
+      "after_sha256": "99304d7da7a963f68fa6c4c7e5cd1ff54f52ebec68365a83ea96588d4c3de0a0"
+    },
+    {
+      "path": "unified_runtime/test_config.py",
+      "change": "modified",
+      "before_sha256": "8c40204775d3efbddc2959a24ac9288fc242766205a73eae0b7d3df6f58bb273",
+      "after_sha256": "37e66104710f969810d1fe8edbe73beac3a1f77743c82538a840388d59551f6d"
+    },
+    {
+      "path": "unified_runtime/test_face_attention.py",
+      "change": "modified",
+      "before_sha256": "040cd0581663ad71e8921da72a369423e78ad980f09afc53ce46d1b049fdfc1e",
+      "after_sha256": "ab88f1402dfa69267a7483aff2e0c41486a21154d4dabb66081b30bee5db7533"
+    },
+    {
+      "path": "unified_runtime/test_face_output_area.py",
+      "change": "added",
+      "before_sha256": null,
+      "after_sha256": "632d17aa17755da059e9edc01637c6a45fba5a28d8e5b7743fa19d8d03305d05"
+    },
+    {
+      "path": "unified_runtime/test_interaction_context.py",
+      "change": "modified",
+      "before_sha256": "fc24241026091acfc550163c136bcb6cdbebde1ba0732c2e34ad356ca966d763",
+      "after_sha256": "6efd9f38b25569a5ee3e706f35d5051c71b957c212813ab1d6a0c4c464bed2d5"
+    },
+    {
+      "path": "unified_runtime/test_largest_face_integration.py",
+      "change": "added",
+      "before_sha256": null,
+      "after_sha256": "effbe8940e49273375759dce83c47348278a37067137aa027f9a7f3a6c021240"
+    }
+  ]
+}

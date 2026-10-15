@@ -1,0 +1,5 @@
+-c constraints-windows.txt
+
+opencv-python>=4.10,<5
+livekit>=1.1,<2
+livekit-api>=1.2,<2

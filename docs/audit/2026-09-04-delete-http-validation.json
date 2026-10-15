@@ -1,0 +1,26 @@
+{
+  "date": "2026-09-04",
+  "feature": "HTTP face deletion with queryable results",
+  "routes": {
+    "POST": "/api/face/delete",
+    "GET": "/api/face/delete/{request_id}"
+  },
+  "tests": {
+    "total": 351,
+    "added": 11,
+    "failures": 0,
+    "errors": 0,
+    "reported_seconds": 3.055
+  },
+  "A07_A08_probes_reproduced": false,
+  "real_loopback_http_test": true,
+  "deletion_test_data": "TemporaryDirectory only",
+  "production_face_deletion_executed": false,
+  "room_and_camera_connected": false,
+  "source_sha256": {
+    "unified_runtime/face_registration_api.py": "ba006e5625b6d0a89c784cf50929a2f9f774e26c0759181b6eb9a360d1d9318f",
+    "unified_runtime/face_engine.py": "100e938b82bf3269930e919c3fcb9f5e0e027e7fc46e986fd7c9502cfe6edfb9",
+    "unified_runtime/main.py": "bbf592bb9fdab72c88bed2f28b3f9c32f20968b7bdfe5fced861925b42dcb2a2",
+    "unified_runtime/test_face_delete_api.py": "d158b9fcb1eb46d60ab460a6628565dc2cfe1ec498efff2b4953991832f89e6e"
+  }
+}

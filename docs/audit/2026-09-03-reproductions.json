@@ -1,0 +1,143 @@
+[
+  {
+    "issue": "A01",
+    "reproduced": true,
+    "expected": "All five commands accepted by the Unified subscriber",
+    "actual": {
+      "target_type": "unified",
+      "source": "visual",
+      "accepted": [
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "control_accepted": [
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    }
+  },
+  {
+    "issue": "A02",
+    "reproduced": true,
+    "expected": "A valid crop from the translated detection",
+    "actual": "TypeError: float() argument must be a string or a real number, not 'OpenCVSFaceDetection'"
+  },
+  {
+    "issue": "A03",
+    "reproduced": true,
+    "expected": "Expired coordinates discarded before send",
+    "actual": {
+      "sent_count": 1,
+      "payloads": [
+        {
+          "type": "vision.perception",
+          "kind": "object",
+          "tracks": [
+            {
+              "label": "cup",
+              "bbox": {
+                "x1": 10,
+                "y1": 20,
+                "x2": 30,
+                "y2": 40
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "issue": "A04",
+    "reproduced": true,
+    "expected": {
+      "analysis_tip_x": 10,
+      "source_tip_x": 20
+    },
+    "actual": {
+      "analysis_tip_x": 80,
+      "source_tip_x": 160
+    }
+  },
+  {
+    "issue": "A05",
+    "reproduced": true,
+    "expected": "Identity stays on live person 12 regardless of detection order",
+    "actual": {
+      "new_first": {
+        "99": {
+          "name": "AuditAlice",
+          "entity_id": "person:audit:1"
+        },
+        "12": {
+          "name": null,
+          "entity_id": "person:audit:2"
+        }
+      },
+      "existing_first": {
+        "12": {
+          "name": "AuditAlice",
+          "entity_id": "person:audit:1"
+        },
+        "99": {
+          "name": null,
+          "entity_id": "person:audit:2"
+        }
+      }
+    }
+  },
+  {
+    "issue": "A06",
+    "reproduced": true,
+    "expected": "Append a third sample without changing 0003.jpg",
+    "actual": {
+      "saved": true,
+      "reason": "captured",
+      "files": [
+        "0001.jpg",
+        "0003.jpg"
+      ],
+      "existing_sample_changed": true
+    }
+  },
+  {
+    "issue": "A07",
+    "reproduced": true,
+    "expected": "Cancelled registration is terminal; next POST accepted",
+    "actual": {
+      "engine_registration": null,
+      "http_state": "started",
+      "next_http_status": 409,
+      "next_error": "registration_in_progress"
+    }
+  },
+  {
+    "issue": "A08",
+    "reproduced": true,
+    "expected": "One POST returns 202 and the other 409",
+    "actual": {
+      "statuses": [
+        202,
+        202
+      ],
+      "queued": 2
+    }
+  },
+  {
+    "issue": "A09",
+    "reproduced": true,
+    "expected": "A nine-second-old expression result is stale",
+    "actual": {
+      "expression": "高兴",
+      "updated_at_ms": 10000,
+      "source_captured_at_ms": 1000,
+      "stale_ms": 1500
+    }
+  }
+]

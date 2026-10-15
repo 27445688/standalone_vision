@@ -1,0 +1,78 @@
+{
+  "date": "2026-09-04",
+  "status": "A01-A09 fixed",
+  "regressions": {
+    "tests": 335,
+    "added_tests": 25,
+    "failures": 0,
+    "errors": 0,
+    "reported_seconds": 4.104
+  },
+  "model_preflight_exit_code": 0,
+  "audit_probe_exit_code": 0,
+  "issues": {
+    "A01": "fixed; probe no longer reproduces",
+    "A02": "fixed; probe no longer reproduces",
+    "A03": "fixed; probe no longer reproduces",
+    "A04": "fixed; probe no longer reproduces",
+    "A05": "fixed; probe no longer reproduces",
+    "A06": "fixed; probe no longer reproduces",
+    "A07": "fixed; probe no longer reproduces",
+    "A08": "fixed; probe no longer reproduces",
+    "A09": "fixed; probe no longer reproduces"
+  },
+  "wire_contract_changed": false,
+  "limitations": [
+    "No production camera or room end-to-end run",
+    "No physical robot actuation test",
+    "Cross-process face DB transactions are not introduced",
+    "Existing dependency versions are unchanged"
+  ],
+  "changed_python_files": {
+    "common/room_event_publisher.py": {
+      "before_sha256": "85bcc9cc0bbb5033c9bdfb01285e26f898eccca67d2c17736e030f007f97957b",
+      "after_sha256": "37cd55daa9725deabdc06ee27a7a0f7e63ce0589efe601639072ba12d92b47bc"
+    },
+    "face_runtime/face_library.py": {
+      "before_sha256": "677a2b381f385b7950121de5870544189a2f35b0c97aaef3c54a5bcb7bbf347e",
+      "after_sha256": "eb32817c1ed26eb04940ae10f15b033b14cf0ada1d3af42a2a1bbad132a6bb7c"
+    },
+    "face_runtime/main.py": {
+      "before_sha256": "46130c9e107b5bd6e1780f50f771a950b0dd149cf78c79f11c18146fdfd16925",
+      "after_sha256": "29bb67342b480c4dc620addb3ff6056fd746c4c9e7855cb878de42d37edf00f1"
+    },
+    "unified_runtime/face_engine.py": {
+      "before_sha256": "62fe966f003a4359126d7ea383d0e41bee26e1467236221a46260da32ccaaf02",
+      "after_sha256": "0f34568295c342f9214be368660338ebf09ce5521222369012c49194a399101b"
+    },
+    "unified_runtime/face_expression.py": {
+      "before_sha256": "df22ab92f8210a486018a1d3e488be56822355f556dad8906637ca188ae35173",
+      "after_sha256": "6509dfd4c00bc065f1ca738a5259d17e709049108a36f4b1b5e3f8100a296a0c"
+    },
+    "unified_runtime/face_registration_api.py": {
+      "before_sha256": "9a5fad8809a49b2e9725eaa42d4169d1b8d5fd1685220ad07f020c139dcd823a",
+      "after_sha256": "651aa2648ea4abebe0d34dd2677e4be18bd0875ea4610ccf9d4fa5ffe593ea97"
+    },
+    "unified_runtime/main.py": {
+      "before_sha256": "b5ffacf22528cafc56e297bed849ddb95d2eade7c54ef49e58d81fd89af1792c",
+      "after_sha256": "982d9797066c44acf0dd6ac753c8cff45ab4a1738b3aa8ea70b38505793f3950"
+    },
+    "unified_runtime/person_face_fusion.py": {
+      "before_sha256": "2986082974850ba407c991d0f1991d5a4813f7c2fe956a31ea9c91a0e409c088",
+      "after_sha256": "a3ff847fdf0173f51eb1868932f71ad1e304b7e0730869841b41ea1684bfc8e2"
+    },
+    "unified_runtime/test_face_expression.py": {
+      "before_sha256": "bc05e1222b8ee4f0e365b30e3afd2c411bbfc6d73f0317e9f2f38f8a28d94c95",
+      "after_sha256": "5db15903925119149474d716ff9c5079724572adaca7c50d7023896048f6dc60"
+    },
+    "scripts/reproduce_audit_issues.py": {
+      "after_sha256": "2c43d5515eee0aefe7e67fec9be8066b4398efc3872895459ff96c29c37eac36"
+    },
+    "common/test_coordinate_publisher.py": {
+      "after_sha256": "6352c17890644e757a0d97ae80461e9d0997a3c82461399e12d1e917b700d2f4"
+    },
+    "unified_runtime/test_audit_regressions.py": {
+      "after_sha256": "9dfb4b7bbcee45d72b46569ee2e3fd6e1d8a5bebfd64e815fe19dac4ffdab594"
+    }
+  }
+}

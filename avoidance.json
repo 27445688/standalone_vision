@@ -1,0 +1,14 @@
+{
+  "object": {
+    "area_ratio_threshold": 0.7,
+    "_area_ratio_threshold说明": "物体避障红框阈值。计算方式为物体框面积除以整帧面积；0.7表示覆盖画面面积达到70%时触发。可直接修改，例如0.5表示50%。",
+    "excluded_classes": ["person"],
+    "_excluded_classes说明": "这些YOLO英文类别不参与物体红框避障计算，但不影响普通检测框和黄色目标追踪。默认排除person。"
+  },
+  "face": {
+    "enabled": true,
+    "_enabled说明": "true表示计算并发布人脸避障状态；false表示不触发人脸避障，但普通人脸检测、识别和追踪仍运行。",
+    "area_ratio_threshold": 0.45,
+    "_area_ratio_threshold说明": "人脸避障红框阈值。计算方式为人脸框面积除以整帧面积；由于人脸框通常小于整个人体框，默认使用45%。"
+  }
+}

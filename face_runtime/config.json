@@ -1,0 +1,86 @@
+{
+  "model_backend": "opencv_sface",
+  "_model_backend说明": "Face唯一模型选择源，修改后需重启Face。必填且只允许insightface或opencv_sface；insightface使用buffalo_l/SCRFD/ArcFace并优先CUDA、CPU兜底，opencv_sface使用轻量YuNet/SFace CPU后端。两种后端的特征索引不兼容并分别保存，切换后需重新注册或执行train.bat。",
+  "preview": {
+    "enabled": true,
+    "_enabled说明": "true表示流在线时显示Face本机预览；false表示跳过检测框、骨架和文字等预览绘制，但仍正常收帧、执行算法并发布相同结构的结果。命令行--headless会覆盖该值并关闭预览。"
+  },
+  "camera": {
+    "_说明": "该配置供统一Face引擎复用。生产视频只来自reb_vision；Unified Runtime按收到的真实frame.shape处理，不强制这里的尺寸和帧率。",
+    "id": "reb_vision",
+    "url": "ws://192.168.1.19:8090/robot/room/reb_vision",
+    "width": 0,
+    "height": 0,
+    "fps": 15
+  },
+  "model": {
+    "_说明": "顶层model_backend=insightface时使用。Windows标准依赖安装onnxruntime-gpu 1.20.2（CUDA 12.x/cuDNN 9），优先CUDAExecutionProvider；CUDA不可用、初始化失败或运行期首次失败时只回退一次CPUExecutionProvider。det_size是SCRFD检测输入尺寸。",
+    "name": "buffalo_l",
+    "root": "model/insightface",
+    "providers": ["CUDAExecutionProvider", "CPUExecutionProvider"],
+    "ctx_id": 0,
+    "det_size": [640, 640]
+  },
+  "opencv_sface": {
+    "_说明": "顶层model_backend=opencv_sface时使用。该轻量后端采用旧版OpenCV YuNet检测和SFace识别；标准opencv-contrib-python Windows wheel走CPU，不会占用ONNX Runtime CUDA Provider。",
+    "detector_model": "model/opencv/face_detection_yunet_2023mar.onnx",
+    "recognizer_model": "model/opencv/face_recognition_sface_2021dec.onnx",
+    "score_threshold": 0.85,
+    "nms_threshold": 0.3,
+    "top_k": 5000,
+    "recognition": {
+      "_说明": "SFace特征分布与ArcFace不同，因此沿用旧版每人最高3个样本均值、支持样本数和候选分差判定，再做多帧投票。",
+      "similarity_threshold": 0.45,
+      "support_threshold": 0.38,
+      "min_support": 2,
+      "top_samples": 3,
+      "min_margin": 0.06,
+      "vote_window": 9,
+      "min_votes": 6
+    }
+  },
+  "recognition": {
+    "_说明": "默认InsightFace人脸库匹配阈值和两种后端共用的多帧投票参数。opencv_sface会覆盖自身的similarity_threshold/min_margin。interval_frames只控制已生成特征与本地索引的匹配/投票间隔，不控制检测和特征模型前向。",
+    "similarity_threshold": 0.42,
+    "min_margin": 0.04,
+    "vote_window": 7,
+    "min_votes": 4,
+    "interval_frames": 3
+  },
+  "tracking": {
+    "_说明": "人脸轨迹保持和重新关联参数；丢脸后在帧数与时间上限内保留私有轨迹，利用空间和当前后端人脸特征优先重获原track_id。丢失轨迹不会对外发布旧坐标。",
+    "max_missed_frames": 90,
+    "_max_missed_frames说明": "私有丢失轨迹最多保留的帧数安全上限；默认按约30fps覆盖3秒，实际还受reacquire_memory_s限制。",
+    "reacquire_memory_s": 2.5,
+    "_reacquire_memory_s说明": "短时遮挡后优先用原轨迹、当前后端人脸特征或已确认姓名重获同一人的时间窗口；期间不发布丢失轨迹坐标。",
+    "max_center_distance_norm": 0.2,
+    "min_iou": 0.05,
+    "min_embedding_similarity": 0.45,
+    "embedding_conflict_similarity": 0.45,
+    "_embedding_conflict_similarity说明": "两帧都有当前后端特征且相似度低于该值时，禁止仅因位置接近而关联；多人交叉时宁可短时新建或重获轨迹，也不能让两个人的track_id互换。",
+    "bbox_smoothing_alpha": 0.65
+  },
+  "library": {
+    "_说明": "注册人脸图片和预览图由两种后端共享；ArcFace与SFace分别写入arcface_index和sface_index，禁止混用。运行时持续检测索引文件是否被其他注册进程原子替换，并自动热加载。",
+    "root": "data/face_db"
+  },
+  "registration": {
+    "_说明": "样本先进入独立staging，完成索引提交后才进入正式库。timeout_ms限制注册总时长，idle_timeout_ms限制采样阶段无成功样本的等待；均由Unified owner在断流时继续检查。",
+    "samples": 18,
+    "sample_gap_s": 0.35,
+    "min_face_width": 90,
+    "min_blur": 45.0,
+    "timeout_ms": 120000,
+    "idle_timeout_ms": 30000
+  },
+  "output": {
+    "_说明": "ttl_ms从算法主机收到画面的时间起算，供下游丢弃过期坐标；log_interval_s控制FACE_PERF滚动性能日志间隔。",
+    "log_interval_s": 5.0,
+    "ttl_ms": 500
+  },
+  "communication": {
+    "_说明": "算法结果统一发往reb_visualdata，ASR和视觉命令只从reb_main接收。",
+    "room_output_url": "ws://192.168.1.19:8090/robot/room/reb_visualdata",
+    "room_command_url": "ws://192.168.1.19:8090/robot/room/reb_main"
+  }
+}

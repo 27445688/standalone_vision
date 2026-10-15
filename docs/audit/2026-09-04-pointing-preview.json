@@ -1,0 +1,80 @@
+{
+  "scope": "synthetic 960x720 preview only; no model/camera/network",
+  "python": "3.12.10",
+  "opencv": "4.13.0",
+  "cases": [
+    {
+      "targets": 3,
+      "hands": 1,
+      "geometry": {
+        "median_ms": 0.0583,
+        "p95_ms": 0.1001
+      },
+      "geometry_and_hint_draw": {
+        "median_ms": 0.1632,
+        "p95_ms": 0.3129
+      },
+      "full_render_enabled": {
+        "median_ms": 1.3671,
+        "p95_ms": 1.8359
+      },
+      "full_render_disabled": {
+        "median_ms": 1.3459,
+        "p95_ms": 1.9725
+      },
+      "paired_full_render_delta": {
+        "median_ms": 0.0272,
+        "p95_ms": 0.5517
+      }
+    },
+    {
+      "targets": 20,
+      "hands": 2,
+      "geometry": {
+        "median_ms": 0.6271,
+        "p95_ms": 0.8896
+      },
+      "geometry_and_hint_draw": {
+        "median_ms": 0.8205,
+        "p95_ms": 1.1303
+      },
+      "full_render_enabled": {
+        "median_ms": 4.6796,
+        "p95_ms": 5.7376
+      },
+      "full_render_disabled": {
+        "median_ms": 3.9267,
+        "p95_ms": 4.692
+      },
+      "paired_full_render_delta": {
+        "median_ms": 0.6202,
+        "p95_ms": 2.0315
+      }
+    },
+    {
+      "targets": 88,
+      "hands": 2,
+      "geometry": {
+        "median_ms": 2.718,
+        "p95_ms": 3.5899
+      },
+      "geometry_and_hint_draw": {
+        "median_ms": 2.8779,
+        "p95_ms": 6.3063
+      },
+      "full_render_enabled": {
+        "median_ms": 18.8263,
+        "p95_ms": 27.789
+      },
+      "full_render_disabled": {
+        "median_ms": 16.1667,
+        "p95_ms": 19.2169
+      },
+      "paired_full_render_delta": {
+        "median_ms": 2.7312,
+        "p95_ms": 9.1139
+      }
+    }
+  ],
+  "renderer_fixture": "D:\\zhijingweilai\\jiqiren_room\\standalone_vision_new\\docs\\audit\\pointing-preview-before-after.png"
+}

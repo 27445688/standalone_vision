@@ -1,0 +1,43 @@
+{
+  "_说明": "手势算法由Unified Runtime创建一次并使用reb_vision共享分析帧；不单独占用摄像头或房间。Windows Python版MediaPipe保持CPU delegate。",
+  "enabled": true,
+  "model": "model/gesture_recognizer.task",
+  "_model说明": "MediaPipe Gesture Recognizer模型相对gesture_runtime的路径。",
+  "num_hands": 2,
+  "_num_hands说明": "单帧最多同时检测和识别的手数量。每只手维护独立hand_track_id、手势平滑和单指命令生命周期；旧单手字段继续投影主手以保持兼容。",
+  "hand_state_max_missed_inferences": 8,
+  "_hand_state_max_missed_inferences说明": "手短暂漏检后保留逐手状态的推理次数，用于稳定ID并可靠发布stop；不会对外继续发送旧指向坐标。",
+  "interval": 2,
+  "_interval说明": "每隔多少视频帧执行一次MediaPipe手势模型；数值越小响应越快，但Windows上的CPU占用越高。",
+  "smoothing_window": 5,
+  "min_hand_detection_confidence": 0.5,
+  "min_hand_presence_confidence": 0.5,
+  "min_tracking_confidence": 0.5,
+  "min_score": 0.5,
+  "pointing": {
+    "_说明": "食指指向检测的自动开启、多帧确认、射线最低匹配分数和前两名最小分差。",
+    "auto_enable": false,
+    "confirm_frames": 3,
+    "min_ray_score": 0.42,
+    "min_score_margin": 0.08
+  },
+  "single_finger_command": {
+    "_说明": "使用21个手部关键点判断食指或中指是否单独伸出；多帧确认后发布带比例字段的手势感知。云端决策开启时由Attention选为vision.execution决策，视觉侧始终不生成舵机命令。",
+    "enabled": true,
+    "command": "CROSS_EYES",
+    "allowed_fingers": ["index", "middle"],
+    "height_margin_ratio": 0.45,
+    "minimum_straightness": 0.82,
+    "fold_tolerance_ratio": 0.18,
+    "score_threshold": 0.75,
+    "window_size": 4,
+    "confirm_frames": 3,
+    "release_frames": 3,
+    "max_upward_deviation_deg": 30.0,
+    "minimum_hold_s": 0.4,
+    "neutral_rearm_s": 0.25,
+    "heartbeat_interval_s": 0.5
+  },
+  "commands": {},
+  "_commands说明": "预留的手势到业务命令扩展表；当前离散手势由single_finger_command统一处理。"
+}

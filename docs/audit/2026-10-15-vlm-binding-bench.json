@@ -1,0 +1,507 @@
+{
+  "generated_at": "2026-10-15 17:46:05",
+  "host": "darwin",
+  "model": "minicpm-v-4.6@f16",
+  "face_models_cpu_reference": {
+    "faces_found_1080p": 2,
+    "yunet_1920x1080": {
+      "median_ms": 29.79,
+      "max_ms": 32.38,
+      "n": 20
+    },
+    "yunet_1280x720": {
+      "median_ms": 14.0,
+      "max_ms": 14.75,
+      "n": 20
+    },
+    "yunet_roi_700x700": {
+      "median_ms": 7.63,
+      "max_ms": 8.09,
+      "n": 20
+    },
+    "sface_align_plus_feature_per_face": {
+      "median_ms": 3.79,
+      "max_ms": 5.07,
+      "n": 20
+    },
+    "sface_feature_dim": 128
+  },
+  "face_boxes": [
+    [
+      1387,
+      571,
+      1460,
+      662
+    ],
+    [
+      427,
+      493,
+      586,
+      694
+    ]
+  ],
+  "native_text_default_reasoning": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "wall_ms": 1093.4,
+      "message": "I don’t have personal preferences or feelings, so I don’t have a favorite color. However, I’m here to help you explore different hues! If you’d like, we can discuss what colors might evoke certain moods or associations. How about discussing shades of blue or red?",
+      "has_reasoning": true,
+      "input_tokens": 28,
+      "total_output_tokens": 104,
+      "reasoning_output_tokens": 44,
+      "tokens_per_second": 103.89170248240649,
+      "time_to_first_token_seconds": 0.027785
+    },
+    "wall_ms_median": 1032.5,
+    "ttft_ms_median": 28.0
+  },
+  "native_text_reasoning_off": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "wall_ms": 370.9,
+      "message": "I'm not sure what you mean by 'favorite color,' but if I had to pick, I'd say blue! It's calm and soothing.",
+      "has_reasoning": false,
+      "input_tokens": 30,
+      "total_output_tokens": 31,
+      "reasoning_output_tokens": 0,
+      "tokens_per_second": 104.27927379913724,
+      "time_to_first_token_seconds": 0.028006
+    },
+    "wall_ms_median": 370.9,
+    "ttft_ms_median": 27.9
+  },
+  "native_image_by_edge": {
+    "448": {
+      "image_size": [
+        448,
+        252
+      ],
+      "n": 3,
+      "ok": 3,
+      "last": {
+        "http": 200,
+        "wall_ms": 327.9,
+        "message": "画面中有穿着制服的人和穿宇航服的人，背景有传统建筑和美国国旗，周围是树木和水域。",
+        "has_reasoning": false,
+        "input_tokens": 105,
+        "total_output_tokens": 24,
+        "reasoning_output_tokens": 0,
+        "tokens_per_second": 104.3202177117587,
+        "time_to_first_token_seconds": 0.029077000000000002
+      },
+      "wall_ms_median": 332.4,
+      "ttft_ms_median": 29.1
+    },
+    "768": {
+      "image_size": [
+        768,
+        432
+      ],
+      "n": 3,
+      "ok": 3,
+      "last": {
+        "http": 200,
+        "wall_ms": 351.4,
+        "message": "一座传统建筑旁边有穿着制服和宇航服的人物图像，背景是水域和树木。",
+        "has_reasoning": false,
+        "input_tokens": 239,
+        "total_output_tokens": 20,
+        "reasoning_output_tokens": 0,
+        "tokens_per_second": 98.55947545609695,
+        "time_to_first_token_seconds": 0.028056
+      },
+      "wall_ms_median": 351.4,
+      "ttft_ms_median": 28.9
+    },
+    "1024": {
+      "image_size": [
+        1024,
+        576
+      ],
+      "n": 3,
+      "ok": 3,
+      "last": {
+        "http": 200,
+        "wall_ms": 363.2,
+        "message": "一座传统建筑旁边有穿着制服的人和穿着宇航服的人，背景是湖泊和树木。",
+        "has_reasoning": false,
+        "input_tokens": 239,
+        "total_output_tokens": 20,
+        "reasoning_output_tokens": 0,
+        "tokens_per_second": 100.56208915093842,
+        "time_to_first_token_seconds": 0.03095
+      },
+      "wall_ms_median": 376.4,
+      "ttft_ms_median": 29.2
+    },
+    "1344": {
+      "image_size": [
+        1344,
+        756
+      ],
+      "n": 3,
+      "ok": 3,
+      "last": {
+        "http": 200,
+        "wall_ms": 388.0,
+        "message": "一座传统建筑旁边有美国国旗和宇航员穿着橙色太空服的图像。",
+        "has_reasoning": false,
+        "input_tokens": 498,
+        "total_output_tokens": 17,
+        "reasoning_output_tokens": 0,
+        "tokens_per_second": 100.34808241086269,
+        "time_to_first_token_seconds": 0.028311
+      },
+      "wall_ms_median": 394.6,
+      "ttft_ms_median": 28.7
+    }
+  },
+  "native_image_768_default_reasoning": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "wall_ms": 2313.1,
+      "message": "画面中左侧为穿着制服的人物与美国国旗及传统建筑，右侧为穿着宇航服的宇航员与航天器，中间是中式塔楼，整体呈现人物、物体与背景元素的组合。",
+      "has_reasoning": true,
+      "input_tokens": 237,
+      "total_output_tokens": 229,
+      "reasoning_output_tokens": 185,
+      "tokens_per_second": 105.77513690457413,
+      "time_to_first_token_seconds": 0.028262
+    },
+    "wall_ms_median": 2320.8,
+    "ttft_ms_median": 28.9
+  },
+  "openai_stream_image_768_enable_thinking_false": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "ttft_ms": 1505.3,
+      "wall_ms": 1710.1,
+      "message": "画面中包含穿着军装和宇航服的人物、传统中式建筑、美国国旗及航天器等物体。",
+      "usage": null
+    },
+    "wall_ms_median": 1710.1,
+    "ttft_ms_median": 1505.3
+  },
+  "openai_stream_image_768_reasoning_effort_none": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "ttft_ms": 145.3,
+      "wall_ms": 318.6,
+      "message": "画面中有穿着军装的人和穿着宇航服的人，背景有传统建筑和美国国旗。",
+      "usage": null
+    },
+    "wall_ms_median": 320.6,
+    "ttft_ms_median": 149.4
+  },
+  "binding_native_json_prompt": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "wall_ms": 426.4,
+      "message": "{\"description\": \"画面中显示了两个人物，其中1号框的人穿着宇航服，2号框的人穿着制服。\"}",
+      "has_reasoning": false,
+      "input_tokens": 282,
+      "total_output_tokens": 28,
+      "reasoning_output_tokens": 0,
+      "tokens_per_second": 104.73681964707573,
+      "time_to_first_token_seconds": 0.028449000000000002
+    },
+    "wall_ms_median": 462.0,
+    "ttft_ms_median": 28.3,
+    "json_valid": true,
+    "marks_bound": []
+  },
+  "binding_openai_json_schema": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "ttft_ms": 173.3,
+      "wall_ms": 1371.4,
+      "message": "{\n \"description\": \"画面中有人被黄色数字框标出，其中1号框的人是张三，穿着宇航服，似乎在展示太空装备；2号框的人是李四，穿着制服，背景有美国国旗。\",\n \"people\": [\n  {\n   \"mark\": 1,\n   \"name\": \"张三\",\n   \"action\": \"穿着宇航服\"\n  },\n  {\n   \"mark\": 2,\n   \"name\": \"李四\",\n   \"action\": \"穿着制服\"\n  }\n ]\n}",
+      "usage": null
+    },
+    "wall_ms_median": 1372.3,
+    "ttft_ms_median": 180.4,
+    "json_valid": true,
+    "marks_bound": [
+      [
+        1,
+        "张三"
+      ],
+      [
+        2,
+        "李四"
+      ]
+    ]
+  },
+  "binding_native_response_format_probe": {
+    "http": 400,
+    "wall_ms": 100.2,
+    "error": "{\"error\": {\"message\": \"Unrecognized key(s) in object: 'response_format'\", \"type\": \"invalid_request\", \"code\": \"unrecognized_keys\"}}"
+  },
+  "person_crop_single": {
+    "n": 3,
+    "ok": 3,
+    "last": {
+      "http": 200,
+      "wall_ms": 205.4,
+      "message": "穿橙色宇航服，手持头盔微笑。",
+      "has_reasoning": false,
+      "input_tokens": 95,
+      "total_output_tokens": 10,
+      "reasoning_output_tokens": 0,
+      "tokens_per_second": 102.51386784823391,
+      "time_to_first_token_seconds": 0.028059
+    },
+    "wall_ms_median": 205.4,
+    "ttft_ms_median": 28.1
+  },
+  "concurrent_scene_plus_crops": {
+    "requests": 3,
+    "wall_ms": 454.5,
+    "per_request_wall_ms": [
+      452.2,
+      326.1,
+      367.9
+    ],
+    "messages": [
+      "一座传统建筑旁边有穿着制服和宇航服的人物图像，背景是水域和树木。",
+      "穿橙色宇航服，手持头盔微笑。",
+      "穿军装，站在有建筑和国旗的背景前。"
+    ]
+  },
+  "concurrent_4_scene": {
+    "requests": 4,
+    "wall_ms": 1228.5,
+    "per_request_wall_ms": [
+      1226.6,
+      1218.3,
+      1129.0,
+      1222.2
+    ],
+    "messages": [
+      "一座传统建筑旁边有穿着制服和宇航服的人物图像，背景是水域和树木。",
+      "一座传统建筑旁边有穿着制服和宇航服的人物图像，背景是水域和树木。",
+      "一座传统建筑旁边有穿着制服和宇航服的人物图像，背景是水域和树木。",
+      "一座传统建筑旁边有穿着制服和宇航服的人物图像，背景是水域和树木。"
+    ]
+  },
+  "binding_m2_attribution": [
+    {
+      "roster": [
+        "张三",
+        "李四"
+      ],
+      "temperature": 0,
+      "runs": 5,
+      "correct": 5,
+      "rows": [
+        {
+          "valid": true,
+          "wall_ms": 1414.5,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1376.0,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1370.5,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1362.5,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1390.1,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        }
+      ]
+    },
+    {
+      "roster": [
+        "李四",
+        "张三"
+      ],
+      "temperature": 0,
+      "runs": 5,
+      "correct": 5,
+      "rows": [
+        {
+          "valid": true,
+          "wall_ms": 1561.0,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1362.1,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1352.5,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1374.6,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1372.7,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        }
+      ]
+    },
+    {
+      "roster": [
+        "张三",
+        "李四"
+      ],
+      "temperature": 0.7,
+      "runs": 3,
+      "correct": 2,
+      "rows": [
+        {
+          "valid": true,
+          "wall_ms": 1409.0,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着军装"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1341.2,
+          "names_ok": true,
+          "attributes_ok": false,
+          "actions": {
+            "1": "standing",
+            "2": "positioned"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1351.2,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        }
+      ]
+    },
+    {
+      "roster": [
+        "李四",
+        "张三"
+      ],
+      "temperature": 0.7,
+      "runs": 3,
+      "correct": 3,
+      "rows": [
+        {
+          "valid": true,
+          "wall_ms": 1563.9,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1393.1,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着军装"
+          }
+        },
+        {
+          "valid": true,
+          "wall_ms": 1475.3,
+          "names_ok": true,
+          "attributes_ok": true,
+          "actions": {
+            "1": "穿着宇航服",
+            "2": "穿着制服"
+          }
+        }
+      ]
+    }
+  ]
+}
