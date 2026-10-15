@@ -16,7 +16,7 @@ import numpy as np
 from vision_service.config import RegistrationConfig
 from vision_service.gallery.library import FaceLibrary, RegistrationSession, write_image
 from vision_service.gallery.management import FaceManagementService
-from vision_service.gallery.registration import RegistrationManager
+from vision_service.gallery.registration import RegistrationManager, ensure_index
 
 
 def embed(image):
@@ -48,6 +48,18 @@ def manager(library, *, cancel_requested=lambda _face_id, _op: False, clock=None
 
 
 class GalleryLifecycleTests(unittest.TestCase):
+    def test_startup_rebuilds_a_missing_index_for_the_active_backend(self):
+        with tempfile.TemporaryDirectory() as directory:
+            library = FaceLibrary(Path(directory), embedding_model='sface')
+            add(library, 'Alice', 20)
+            self.assertIsNone(library.match([1., 0.])['name'])
+            self.assertEqual(ensure_index(library, embed)['people'], 1)
+            self.assertEqual(library.match([1., 0.])['name'], 'Alice')
+            self.assertIsNone(ensure_index(library, embed), 'a valid index must not be retrained')
+            switched = FaceLibrary(Path(directory), embedding_model='arcface')
+            self.assertIsNotNone(ensure_index(switched, embed), 'a new backend needs its own index')
+            self.assertEqual(switched.match([1., 0.])['name'], 'Alice')
+
     def test_delete_never_reembeds_remaining_people(self):
         with tempfile.TemporaryDirectory() as directory:
             library = FaceLibrary(Path(directory))

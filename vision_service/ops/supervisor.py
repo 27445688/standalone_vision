@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     children = [Child("vision", [sys.executable, "-u", "-m", "vision_service", "--headless", *robot])]
     if args.with_camera:
         children.append(Child("camera", [sys.executable, "-u", "-m", "camera_sender", *robot]))
-    logs = project_path(load_vision().runtime.state_dir) / "logs"
+    logs = project_path(load_vision().runtime.state_dir) / deployment.robot_id / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     health_url = f"http://127.0.0.1:{deployment.robot.http_port}/health"
     last_http_ok = time.monotonic()

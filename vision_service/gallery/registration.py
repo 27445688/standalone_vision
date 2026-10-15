@@ -18,6 +18,22 @@ from vision_service.gallery.library import FaceLibrary, RegistrationSession, cle
 from vision_service.perception.face_tracking import variance_of_laplacian
 
 
+def ensure_index(library: FaceLibrary, embedder: Callable[[Any], Any]) -> dict[str, Any] | None:
+    """At startup: recover interrupted sessions and rebuild a missing or mismatched index.
+
+    Switching face backends changes the embedding model, so its index is rebuilt
+    from the shared sample images here instead of silently recognising nobody.
+    """
+    library.recover_interrupted_registrations()
+    audit = library.audit(repair_orphans=False)
+    samples = sum(len(library.image_files(library.person_dir(person)))
+                  for person in library.load_db()["people"] if person.get("registration_state") != "registering")
+    if samples and (not library.index_path.exists() or not audit.get("index_valid")
+                    or not audit.get("model_labels_match")):
+        return library.train(embedder, repair_orphans=True)
+    return None
+
+
 class RegistrationManager:
     def __init__(self, library: FaceLibrary, backend: Any, config: RegistrationConfig, *,
                  index_backend_factory: Callable[[], Any],

@@ -17,7 +17,7 @@ from typing import Any
 from vision_service.config import Deployment, VisionConfig, project_path
 from vision_service.description.service import DescriptionService
 from vision_service.gallery.management import FaceManagementService
-from vision_service.gallery.registration import RegistrationManager
+from vision_service.gallery.registration import RegistrationManager, ensure_index
 from vision_service.gaze.controller import GazeController, GazeDecision
 from vision_service.ops.metrics import RollingMetrics
 from vision_service.outputs.messages import legacy_face, legacy_gesture, people_message
@@ -253,7 +253,10 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
     face_config = config.face
     backend = build_face_backend(face_config.backend, face_config.opencv_sface, face_config.insightface).load()
     library = FaceLibrary(project_path(config.gallery.root), embedding_model=backend.embedding_model)
-    library.recover_interrupted_registrations()
+    rebuilt = ensure_index(library, backend.embed_crop)
+    if rebuilt:
+        logger.info("rebuilt %s face index: people=%s samples=%s", backend.embedding_model,
+                    rebuilt.get("people"), rebuilt.get("samples"))
     face_stage = FaceStage(face_config, backend, library)
     pipeline = PerceptionPipeline(config, PersonDetector(config.person_detector), face_stage,
                                   PersonFaceFusion(**vars(config.fusion)), cv2)
@@ -270,7 +273,7 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
 
         gesture = GestureStage(config.gesture)
 
-    state_dir = project_path(config.runtime.state_dir)
+    state_dir = project_path(config.runtime.state_dir) / deployment.robot_id  # one instance per robot
     management_queue: queue.Queue = queue.Queue(maxsize=32)
     management = FaceManagementService(management_queue, default_samples=config.gallery.registration.samples,
                                        face_library=library, state_path=state_dir / "face_management.sqlite3")
