@@ -3,7 +3,8 @@
 Every ``interval_ms`` one perception snapshot (frame + people from that same
 frame) goes to the VLM: one whole-scene call plus one crop per person, run
 concurrently.  The scene call asks for what the robot would say it sees, in
-the first person, with recognised people named (see ``prompting``).  The answer
+plain spoken Chinese; people are referred to by box number and the numbers are
+replaced with the recognised names afterwards (see ``prompting``).  The answer
 is assembled into a ``visualllm`` v2 message whose people, ids and positions
 all come from that snapshot, so binding never depends on the model
 recognising anyone.
@@ -24,7 +25,7 @@ from typing import Any, Callable
 
 from vision_service.config import DescriptionConfig
 from vision_service.description.facts import build_facts, ordered_people, template_description
-from vision_service.description.prompting import clean_spoken, person_region, scene_request
+from vision_service.description.prompting import name_people, person_region, scene_request
 from vision_service.outputs.messages import person_payload
 from vision_service.types import PeopleFrame, Person
 
@@ -127,7 +128,7 @@ class DescriptionService:
         started = time.perf_counter()
         try:
             people = ordered_people(snapshot.people)[: self.config.max_people]
-            prompt, image = scene_request(snapshot, people, self.config)
+            prompt, image, names = scene_request(snapshot, people, self.config)
             scene = self._executor.submit(self.client.ask, prompt, image,
                                           max_edge=self.config.image_max_edge, max_tokens=160,
                                           max_chars=self.config.max_description_chars)
@@ -138,7 +139,7 @@ class DescriptionService:
                     crops[person.subject_id] = self._executor.submit(
                         self.client.ask, self.config.person_prompt, crop,
                         max_edge=self.config.crop_max_edge, max_tokens=48, max_chars=24)
-            description = clean_spoken(scene.result(timeout=self.config.request_timeout_s)[0])
+            description = name_people(scene.result(timeout=self.config.request_timeout_s)[0], names)
             actions = {}
             for subject_id, future in crops.items():
                 try:

@@ -75,16 +75,25 @@ class DescriptionServiceTests(unittest.TestCase):
         self.assertEqual([p["subject_id"] for p in message["people"]], ["person_3", "person_7"])
         self.assertEqual(client.prompts.count("PERSON"), 2)
 
-    def test_scene_prompt_names_recognised_people_on_a_numbered_image(self) -> None:
+    def test_scene_answer_gets_the_recognised_names(self) -> None:
         clock = Clock()
-        client = FakeClient()
-        service = self.make(client, clock, scene_prompt="看到的人：{people}")
+
+        class NumberingClient(FakeClient):
+            def ask(self, prompt, image, *, max_edge, max_tokens=128, max_chars=240):
+                if prompt.startswith("场景"):
+                    with self.lock:
+                        self.prompts.append(prompt)
+                    return "1号坐着看手机，2号拿着白色水杯。", {}
+                return super().ask(prompt, image, max_edge=max_edge, max_tokens=max_tokens, max_chars=max_chars)
+
+        client = NumberingClient()
+        service = self.make(client, clock, scene_prompt="场景：{who}")
         frame = people_frame([person(3, (100, 100, 500, 1000), (200, 150, 300, 280), name="张三"),
                               person(7, (1500, 300, 1700, 700))], timestamp_ms=clock.now)
         service.offer(frame)
         wait_idle(service)
-        scene = next(prompt for prompt in client.prompts if prompt.startswith("看到的人"))
-        self.assertEqual(scene, "看到的人：1号（左边，离我比较近）是张三；2号（右边）是一位朋友")
+        self.assertEqual(client.prompts[0], "场景：图里有2个人，用黄色框分别标为1号、2号")
+        self.assertEqual(service.tick()["description"], "张三坐着看手机，一位朋友拿着白色水杯。")
 
     def test_vlm_failure_falls_back_to_perception_facts(self) -> None:
         clock = Clock()

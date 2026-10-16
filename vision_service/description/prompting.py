@@ -1,10 +1,12 @@
-"""Robot-voice scene prompts.
+"""Robot-voice scene prompts with names filled in by the program.
 
-The robot speaks the description to people, so it is written in the first
-person ("我看到张三坐在桌前…").  The scene image gets a numbered box per person
-and the prompt says who each number is ("1号（左边，离我比较近）是张三"), so the
-VLM can call recognised people by name while the name itself always comes from
-face recognition, never from the model.
+The robot speaks the description to people, so it should sound like someone
+saying what they see, not a report.  Each person gets a numbered box on the
+image and the model is asked to call them "1号", "2号"; the numbers are then
+replaced with the names face recognition gave those people ("一位朋友" when
+unknown).  Small VLMs often ignore a name list in the prompt, but they keep
+the numbers they can see, so the names in the spoken text always match the
+people in the snapshot and never depend on the model.
 """
 
 from __future__ import annotations
@@ -15,9 +17,9 @@ from typing import Any
 from vision_service.config import DescriptionConfig
 from vision_service.types import Box, PeopleFrame, Person
 
-STRANGER = "一位朋友"
+STRANGERS = ("一位朋友", "另一位朋友", "第三位朋友", "第四位朋友")
 BOX_COLOUR = (0, 220, 255)
-NUMBER_LEAK = re.compile(r"\d+\s*号框?\s*(?:是|的)?")
+PERSON_NUMBER = re.compile(r"(\d+)\s*号(?:框)?(?:的人|这个人|那个人|人物)?")
 
 
 def person_region(person: Person, width: int, height: int) -> Box | None:
@@ -31,17 +33,6 @@ def person_region(person: Person, width: int, height: int) -> Box | None:
     return None
 
 
-def spoken_position(box: Box, width: int, height: int) -> str:
-    third = box.center[0] / max(1, width)
-    side = "左边" if third < 1 / 3 else ("中间" if third < 2 / 3 else "右边")
-    ratio = box.height / max(1, height)
-    if ratio >= 0.6:
-        return side + "，离我比较近"
-    if ratio < 0.3:
-        return side + "，离我比较远"
-    return side
-
-
 def spoken_name(person: Person, mention_names: bool) -> str | None:
     if mention_names and person.identity_state == "identified" and person.name:
         return person.name
@@ -49,7 +40,7 @@ def spoken_name(person: Person, mention_names: bool) -> str | None:
 
 
 def annotate(image: Any, boxes: list[Box]) -> Any:
-    """A copy of the image with numbered boxes; the numbers match the prompt's roster."""
+    """A copy of the image with numbered boxes; the numbers are how the model refers to people."""
     import cv2
 
     out = image.copy()
@@ -64,20 +55,36 @@ def annotate(image: Any, boxes: list[Box]) -> Any:
     return out
 
 
-def scene_request(snapshot: PeopleFrame, people: list[Person], config: DescriptionConfig) -> tuple[str, Any]:
-    """(prompt, image) for the whole-scene VLM call."""
+def who_text(count: int) -> str:
+    if count == 1:
+        return "图里只有1个人，用黄色框标为1号"
+    return f"图里有{count}个人，用黄色框分别标为" + "、".join(f"{number}号" for number in range(1, count + 1))
+
+
+def scene_request(snapshot: PeopleFrame, people: list[Person],
+                  config: DescriptionConfig) -> tuple[str, Any, list[str | None]]:
+    """(prompt, image, name per box number) for the whole-scene VLM call."""
     image = snapshot.frame.image
     height, width = image.shape[:2]
     regions = [(person, box) for person in people
                if (box := person_region(person, width, height)) is not None]
     if not regions:
-        return config.empty_scene_prompt, image
-    roster = "；".join(
-        f"{number}号（{spoken_position(box, width, height)}）是{spoken_name(person, config.mention_names) or STRANGER}"
-        for number, (person, box) in enumerate(regions, 1))
-    return config.scene_prompt.replace("{people}", roster), annotate(image, [box for _person, box in regions])
+        return config.empty_scene_prompt, image, []
+    names = [spoken_name(person, config.mention_names) for person, _box in regions]
+    prompt = config.scene_prompt.replace("{who}", who_text(len(regions)))
+    return prompt, annotate(image, [box for _person, box in regions]), names
 
 
-def clean_spoken(text: str) -> str:
-    """Drop box numbers the model sometimes repeats ("1号是张三" -> "张三")."""
-    return NUMBER_LEAK.sub("", text).strip()
+def name_people(text: str, names: list[str | None]) -> str:
+    """Replace "1号" etc. with the recognised names; unknown people become "一位朋友", "另一位朋友"…"""
+    strangers: dict[int, str] = {}
+
+    def replace(match: re.Match) -> str:
+        number = int(match.group(1))
+        if 1 <= number <= len(names) and names[number - 1]:
+            return names[number - 1]
+        if number not in strangers:
+            strangers[number] = STRANGERS[min(len(strangers), len(STRANGERS) - 1)]
+        return strangers[number]
+
+    return PERSON_NUMBER.sub(replace, text).strip()

@@ -6,34 +6,41 @@ import numpy as np
 
 from tests.helpers import people_frame, person
 from vision_service.config import DescriptionConfig
-from vision_service.description.prompting import clean_spoken, scene_request
+from vision_service.description.prompting import name_people, scene_request
 
 
 class PromptingTests(unittest.TestCase):
-    def test_roster_uses_names_only_for_identified_people(self) -> None:
+    def test_prompt_states_the_exact_number_of_boxes(self) -> None:
         frame = people_frame([person(1, (100, 100, 500, 1000), (200, 150, 300, 280), name="张三"),
                               person(2, (800, 300, 1100, 900), (900, 320, 980, 420), state="pending"),
                               person(3, (1500, 300, 1700, 500))])
-        prompt, image = scene_request(frame, frame.people, DescriptionConfig(scene_prompt="{people}"))
-        self.assertEqual(prompt, "1号（左边，离我比较近）是张三；2号（中间）是一位朋友；3号（右边，离我比较远）是一位朋友")
+        prompt, image, names = scene_request(frame, frame.people, DescriptionConfig(scene_prompt="[{who}]"))
+        self.assertEqual(prompt, "[图里有3个人，用黄色框分别标为1号、2号、3号]")
+        self.assertEqual(names, ["张三", None, None], "only identified people are named")
         self.assertFalse(np.array_equal(image, frame.frame.image), "people must be numbered on the image")
         self.assertFalse(frame.frame.image.any(), "the perception frame itself must stay untouched")
+        single = people_frame([person(1, (100, 100, 500, 1000))])
+        self.assertEqual(scene_request(single, single.people, DescriptionConfig(scene_prompt="{who}"))[0],
+                         "图里只有1个人，用黄色框标为1号")
 
     def test_names_can_be_turned_off(self) -> None:
         frame = people_frame([person(1, (100, 100, 500, 1000), (200, 150, 300, 280), name="张三")])
-        prompt, _image = scene_request(frame, frame.people, DescriptionConfig(scene_prompt="{people}", mention_names=False))
-        self.assertNotIn("张三", prompt)
+        _prompt, _image, names = scene_request(frame, frame.people, DescriptionConfig(mention_names=False))
+        self.assertEqual(names, [None])
 
     def test_empty_scene_uses_its_own_prompt_and_the_raw_image(self) -> None:
         frame = people_frame([])
         config = DescriptionConfig()
-        prompt, image = scene_request(frame, [], config)
-        self.assertEqual(prompt, config.empty_scene_prompt)
+        prompt, image, names = scene_request(frame, [], config)
+        self.assertEqual((prompt, names), (config.empty_scene_prompt, []))
         self.assertIs(image, frame.frame.image)
 
-    def test_clean_spoken_drops_leaked_box_numbers(self) -> None:
-        self.assertEqual(clean_spoken("我看到1号是张三在左边，2号是一位朋友在右边。"), "我看到张三在左边，一位朋友在右边。")
-        self.assertEqual(clean_spoken("我看到张三坐在桌前。"), "我看到张三坐在桌前。")
+    def test_numbers_become_names_and_strangers_stay_distinct(self) -> None:
+        names = ["张增增", None, None]
+        self.assertEqual(name_people("1号的人坐在桌前看手机，2号拿着白色水杯，3号站在门口。2号在笑。", names),
+                         "张增增坐在桌前看手机，一位朋友拿着白色水杯，另一位朋友站在门口。一位朋友在笑。")
+        self.assertEqual(name_people("1号正在低头打字。", ["张增增"]), "张增增正在低头打字。")
+        self.assertEqual(name_people("桌上有一台笔记本电脑。", []), "桌上有一台笔记本电脑。")
 
 
 if __name__ == "__main__":
