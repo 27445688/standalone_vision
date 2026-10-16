@@ -42,7 +42,7 @@ scripts\check_windows.bat
 
 | 脚本 | 画面来源 | 用途 |
 | --- | --- | --- |
-| `scripts\start_camera_dev.bat` | 本机摄像头，直接读取，不经 LiveKit | 开发测试，弹出预览窗口（按 q 或 Esc 退出） |
+| `scripts\start_camera_dev.bat` | 本机摄像头，直接读取，不经 LiveKit | 开发测试，默认 720p 30 帧，弹出预览窗口（按 q 或 Esc 退出） |
 | `scripts\start_stream.bat` | 从 LiveKit 拉机器人的画面，不开本机摄像头 | 实际运行，无窗口 |
 
 - 两个脚本启动前都会补下载缺失模型并执行自检；结果都发到该机器人的 Room。
@@ -90,7 +90,7 @@ scripts\check_windows.bat
 python -m unittest discover -s tests -t .
 ```
 
-共 116 项（2026-10-16，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环、人脸库生命周期、表情、手势、推流参数，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
+共 117 项（2026-10-16，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环、人脸库生命周期、表情、手势、推流参数，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
 
 ## 文档
 

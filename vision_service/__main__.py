@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 import signal
 import sys
@@ -18,12 +19,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--source", choices=["livekit", "camera", "file"], default="livekit",
                         help="livekit (default), a local camera, or a video file")
     parser.add_argument("--file", help="video file for --source file")
+    parser.add_argument("--width", type=int, help="--source camera: requested width (default: camera.width)")
+    parser.add_argument("--height", type=int, help="--source camera: requested height (default: camera.height)")
+    parser.add_argument("--fps", type=int, help="--source camera: requested fps (default: camera.fps)")
     parser.add_argument("--preview", action="store_true",
                         help="open the preview window even when config preview.enabled is false")
     parser.add_argument("--headless", action="store_true", help="never open the preview window")
     parser.add_argument("--check", action="store_true", help="load configs and models, probe LM Studio, then exit")
     parser.add_argument("--max-frames", type=int, default=0)
     return parser.parse_args(argv)
+
+
+def with_camera_overrides(deployment, args: argparse.Namespace):
+    """Apply --width/--height/--fps on top of the camera section of deployment.json."""
+    overrides = {key: getattr(args, key) for key in ("width", "height", "fps") if getattr(args, key)}
+    if not overrides:
+        return deployment
+    return dataclasses.replace(deployment, camera=dataclasses.replace(deployment.camera, **overrides))
 
 
 def check(deployment, config) -> int:
@@ -69,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     try:
-        deployment = load_deployment(args.deployment, args.robot)
+        deployment = with_camera_overrides(load_deployment(args.deployment, args.robot), args)
         config = load_vision(args.vision)
     except ConfigError as exc:
         logging.getLogger("config").error("%s", exc)
