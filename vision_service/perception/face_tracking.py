@@ -215,6 +215,14 @@ def observation_from_face(face: Any) -> Optional[FaceObservation]:
 
 
 def update_identity(track: FaceTrack, result: dict[str, Any], config: dict[str, Any]) -> None:
+    """Vote over the last ``vote_window`` frames; frames below the match threshold abstain.
+
+    A name is confirmed once it has ``min_votes`` votes in the window, no other
+    name has any, and the newest frame voted for it.  The votes need not be
+    consecutive, so a face scoring around the threshold (angle, blur, distance)
+    is still named.  A confirmed name stays while it is the most voted name and
+    is dropped once the window holds no votes at all.
+    """
     candidate = str(result.get("name") or "unknown")
     score = result.get("score")
     window = max(1, int(config.get("vote_window", 7)))
@@ -230,10 +238,10 @@ def update_identity(track: FaceTrack, result: dict[str, Any], config: dict[str, 
         track.identity_votes = 0
         return
     name, votes = counts.most_common(1)[0]
-    recent = list(track.identity_history)[-min_votes:]
-    if votes >= min_votes and len(recent) == min_votes and all(item[0] == name for item in recent):
+    track.identity_votes = votes
+    if track.identity_name == name:
+        return
+    if votes >= min_votes and votes == sum(counts.values()) and candidate == name:
         track.identity_name = name
-        track.identity_votes = votes
-    elif track.identity_name != name:
+    elif track.identity_name is not None:
         track.identity_name = None
-        track.identity_votes = votes

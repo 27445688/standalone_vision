@@ -299,16 +299,24 @@ class PersonFaceFusion:
                 face_key = self._track_key(face)
                 name, confidence = _identity(face)
                 memory = self._memory[person_key]
-                memory.update(
-                    {
-                        "face_track_id": face_key,
-                        "name": name,
-                        "identity_confidence": confidence,
-                        "last_identity_frame_id": packet.frame_id,
-                        "last_identity_at_ms": packet.captured_at_ms,
-                    }
-                )
-                identity_state = "identified" if name else "unknown"
+                if name is None and memory.get("name") and not self._memory_expired(packet, memory, identity=True):
+                    # The face is visible but its vote is not settled (angle, blur): keep the
+                    # name this person had moments ago instead of dropping it on one bad frame.
+                    memory["face_track_id"] = face_key
+                    name = memory["name"]
+                    confidence = _number(memory.get("identity_confidence"))
+                    identity_state = "held"
+                else:
+                    memory.update(
+                        {
+                            "face_track_id": face_key,
+                            "name": name,
+                            "identity_confidence": confidence,
+                            "last_identity_frame_id": packet.frame_id,
+                            "last_identity_at_ms": packet.captured_at_ms,
+                        }
+                    )
+                    identity_state = "identified" if name else "unknown"
                 face_bbox = _bbox(face.get("bbox_norm"))
                 association_score: float | None = round(score, 6)
             else:

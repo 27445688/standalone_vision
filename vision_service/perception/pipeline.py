@@ -85,6 +85,8 @@ class PerceptionPipeline:
             if track is not None:
                 linked_faces.add(track.track_id)
                 name, state, confidence = self._identity(track)
+                if state != "identified" and link.get("name"):  # held by fusion for this person
+                    name, state, confidence = link["name"], "identified", link.get("identity_confidence")
             elif link.get("name"):
                 name, state, confidence = link["name"], "identified", link.get("identity_confidence")
             else:

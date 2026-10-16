@@ -37,6 +37,17 @@ CJK_FONTS = (
 )
 
 
+def identity_text(person: Any) -> str:
+    """Name, else the vote state plus the closest gallery match and its score (to tune thresholds)."""
+    if person.name:
+        return person.name
+    track = getattr(person.face, "raw", None) if person.face is not None else None
+    candidate, score = getattr(track, "identity_candidate", None), getattr(track, "identity_score", None)
+    if candidate and isinstance(score, (int, float)):
+        return f"{person.identity_state}（最像{candidate} {score:.2f}）"
+    return person.identity_state
+
+
 def gaze_text(gaze: GazeDecision) -> str:
     text = f"注视：{GAZE_MODES.get(gaze.mode, gaze.mode)} · {GAZE_STATES.get(gaze.state, gaze.state)}"
     return f"{text} {gaze.subject_id}" if gaze.subject_id else text
@@ -176,7 +187,7 @@ class Preview:
                 origin = anchor.to_int()
                 above = origin["y1"] - 8
                 expression = (expressions or {}).get(person.subject_id)
-                labels.append((f"{person.subject_id} {person.name or person.identity_state}"
+                labels.append((f"{person.subject_id} {identity_text(person)}"
                                + (f" · {expression}" if expression else ""),
                                (origin["x1"] + 4, above if above >= size + 4 else origin["y1"] + size + 6), colour))
         self._hands(image, gesture, labels, size)

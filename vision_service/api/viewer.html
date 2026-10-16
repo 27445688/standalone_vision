@@ -187,7 +187,9 @@ function renderDescription(info, state) {
   $("desc-source").textContent = p ? (p.source === "vlm" ? "模型描述" : "感知模板") : "—";
   $("desc-source").className = "badge" + (p && p.source === "vlm" ? " ok" : p ? " warn" : "");
   $("desc-text").replaceChildren(p ? p.description : el("span", {class: "empty"}, "还没有发送描述"));
-  $("desc-stats").replaceChildren(stat("发送", age(shown && shown.sent_at_ms)), stat("frame_id", p ? p.frame_id : "—"),
+  $("desc-stats").replaceChildren(stat("发送", age(shown && shown.sent_at_ms)),
+    stat("画面到发送", p && shown ? ((shown.sent_at_ms - p.timestamp) / 1000).toFixed(1) + " 秒" : "—"),
+    stat("frame_id", p ? p.frame_id : "—"),
     stat("频率", rate(info && info.messages)), stat("模型耗时", status.last_inference_ms != null ? status.last_inference_ms + " ms" : "—"),
     stat("失败", status.failures ?? 0), status.last_error ? el("span", {class: "error"}, "错误：" + status.last_error) : "");
   const subjects = (p && p.facts && p.facts.subjects) || [];
@@ -223,7 +225,8 @@ function renderPeople(info) {
   const modes = {default: "默认看最大的脸", locked: "按 look_at 锁定"}, states = {tracking: "跟踪", idle: "无人脸", waiting: "目标暂不可见"};
   $("people-gaze").textContent = p ? `注视：${modes[gaze.mode] || gaze.mode} · ${states[gaze.state] || gaze.state} ${gaze.subject_id || ""}` : "—";
   $("people-stats").replaceChildren(stat("人数", p ? p.people.length : "—"), stat("frame_id", p ? p.frame_id : "—"),
-    stat("画面", `${w}×${h}`), stat("频率", rate(info && info.messages)), stat("发送", age(shown && shown.sent_at_ms)));
+    stat("画面", `${w}×${h}`), stat("频率", rate(info && info.messages)), stat("发送", age(shown && shown.sent_at_ms)),
+    stat("画面到发送", p && shown ? Math.max(0, shown.sent_at_ms - p.timestamp_ms) + " ms" : "—"));
   const people = (p && p.people) || [];
   $("people-table").replaceChildren(...(people.length ? [el("tr", {}, ...["编号", "姓名", "身份状态", "人体框", "人脸框", "人脸占比"].map((t) => el("th", {}, t)))] : []),
     ...people.map((x) => el("tr", {}, el("td", {}, x.subject_id), el("td", {}, x.name || "—"), el("td", {}, x.identity_state),
