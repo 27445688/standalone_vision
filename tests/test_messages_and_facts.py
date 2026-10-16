@@ -7,7 +7,6 @@ from vision_service.description.facts import (
     FACTS_LIMIT,
     build_facts,
     encode,
-    template_description,
     validate_facts,
 )
 from vision_service.gaze.controller import GazeDecision
@@ -92,15 +91,6 @@ class FactsTests(unittest.TestCase):
         self.assertLessEqual(len(encode(facts)), FACTS_LIMIT)
         self.assertTrue(all(item["kind"] == "person" for item in facts["subjects"]))
 
-    def test_template_description_is_chinese(self) -> None:
-        frame = people_frame([person(1, (0, 0, 100, 400))], [Detection("cup", Box(0, 0, 5, 5), 0.9, 1),
-                                                             Detection("cell phone", Box(0, 0, 5, 5), 0.8, 2)])
-        self.assertEqual(template_description(frame), "我看到1个人，旁边能看到杯子、手机。")
-        self.assertEqual(template_description(people_frame([])), "我现在没看到人。")
-        named = people_frame([person(1, (0, 0, 300, 900), (50, 50, 150, 170), name="张三"),
-                              person(2, (900, 0, 1100, 500), (950, 40, 1010, 110))])
-        self.assertEqual(template_description(named), "我看到张三，还有另外1个人。")
-        self.assertEqual(template_description(named, mention_names=False), "我看到2个人。")
 
 
 if __name__ == "__main__":

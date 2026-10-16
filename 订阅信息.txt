@@ -21,8 +21,9 @@ HTTP：http://<视觉主机>:8766（机器人 B 为 8767），无鉴权，直接
 不再发送 kind=object。
 
 三、reb_visualllm（每秒一条，大脑 10 秒内有效）
-{"type":"visualllm","schema_version":2,"description":"…","timestamp":1791500000123,"facts":{"subjects":[{"id":"person_1","kind":"person","position":"画面左侧","action":"…","confidence":0.89}],"relations":[],"uncertainties":[],"changes":[]},"frame_id":18342,"source":"vlm","people":[…]}
-description、facts、people 来自同一帧；source=perception 表示 LM Studio 不可用，此时为模板描述。
+{"type":"visualllm","schema_version":2,"description":"张增增在左边，离我比较近，坐着看电脑，手里拿着黑色的手机。一位朋友在右边，站着。周围是办公室。","timestamp":1791500000123,"facts":{…},"observations":{"version":1,"people_count":2,"looking_at":"person_1","people":[{"subject_id":"person_1","label":"张增增","name":"张增增","known":true,"position":{"side":"left","distance":"near","text":"在左边，离我比较近","bbox_norm":[…]},"action":"坐着看电脑","holding":"黑色的手机","expression":"高兴","is_gaze_target":true}],"environment":"办公室","objects":[…],"changes":[…]},"frame_id":18342,"source":"vlm","people":[…]}
+observations 是结构化观察（字段固定，没有内容为 null 或 []），description 是逐人一句、句首为人名的事实句，二者与 people 来自同一帧；口语化由大脑侧大模型二次生成。
+holding/expression 为 null 表示没有可说的（看不到手不等于空手）。source=perception 表示 LM Studio 不可用，此时只有姓名、位置、物品。
 
 四、HTTP
 POST /api/vision/look_at        {"request_id":"g1","target":{"name":"张三"}}   也可用 {"subject_id":"person_3"} 或 {"largest":true}

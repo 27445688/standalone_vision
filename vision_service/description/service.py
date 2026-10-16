@@ -1,13 +1,13 @@
 """Scene description bound to the perception frame it describes.
 
 Every ``interval_ms`` one perception snapshot (frame + people from that same
-frame) goes to the VLM: one whole-scene call plus one crop per person, run
-concurrently.  The scene call asks for what the robot would say it sees, in
-plain spoken Chinese; people are referred to by box number and the numbers are
-replaced with the recognised names afterwards (see ``prompting``).  The answer
-is assembled into a ``visualllm`` v2 message whose people, ids and positions
-all come from that snapshot, so binding never depends on the model
-recognising anyone.
+frame) goes to the VLM, all calls concurrently: one question about the
+surroundings on the whole image, and per person one question on that person's
+crop (what they are doing, what they hold).  The answers become structured
+``observations`` plus a ``description`` with one sentence per person led by
+their name (see ``observations``); a larger model on the brain side turns them
+into speech.  People, ids, names and positions all come from that snapshot, so
+binding never depends on the model recognising anyone.
 
 Publishing runs on its own cadence: the freshest VLM snapshot if it is recent
 enough, otherwise a perception-only snapshot with a template sentence, so the
@@ -24,8 +24,9 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from vision_service.config import DescriptionConfig
-from vision_service.description.facts import build_facts, ordered_people, template_description
-from vision_service.description.prompting import name_people, person_region, scene_request
+from vision_service.description.facts import CHINESE_LABELS, build_facts, ordered_people
+from vision_service.description.observations import (build_observations, compose_description, keep_positive,
+                                                     parse_person_answer, person_region)
 from vision_service.outputs.messages import person_payload
 from vision_service.types import PeopleFrame, Person
 
@@ -35,8 +36,9 @@ logger = logging.getLogger(__name__)
 @dataclass(slots=True)
 class _Result:
     snapshot: PeopleFrame
-    description: str
-    actions: dict[str, str]
+    answers: dict[str, tuple[str | None, str | None]]  # subject_id -> (action, holding)
+    environment: str | None
+    context: dict[str, Any]  # same-frame extras: looking_at, expressions
     inference_ms: float
 
 
@@ -62,10 +64,13 @@ class DescriptionService:
         self._lock = threading.Lock()
         self._busy = False
         self._latest_people: PeopleFrame | None = None
+        self._latest_context: dict[str, Any] = {}
         self._latest_result: _Result | None = None
         self._last_submit_ms = -10**12
         self._last_publish_ms = -10**12
         self._published_people: set[str] | None = None
+        self._published_labels: dict[str, str] | None = None
+        self._last_description: str | None = None
         self._executor = ThreadPoolExecutor(max_workers=1 + max(1, config.max_people),
                                             thread_name_prefix="vlm") if self.client else None
         self._coordinator = ThreadPoolExecutor(max_workers=1, thread_name_prefix="describe") if self.client else None
@@ -76,17 +81,20 @@ class DescriptionService:
         self.last_source: str | None = None
 
     # --------------------------------------------------------- main thread
-    def offer(self, people: PeopleFrame) -> None:
-        """Called once per processed frame; starts a VLM run when one is due."""
+    def offer(self, people: PeopleFrame, *, looking_at: str | None = None,
+              expressions: dict[str, str] | None = None) -> None:
+        """Called once per processed frame with that frame's gaze target and expressions;
+        starts a VLM run when one is due."""
         now = self._clock()
+        context = {"looking_at": looking_at, "expressions": dict(expressions or {})}
         with self._lock:
-            self._latest_people = people
+            self._latest_people, self._latest_context = people, context
             due = self._coordinator is not None and not self._busy and now - self._last_submit_ms >= self.config.interval_ms
             if due:
                 self._busy = True
                 self._last_submit_ms = now
         if due:
-            self._coordinator.submit(self._describe, people)
+            self._coordinator.submit(self._describe, people, context)
 
     def tick(self) -> dict[str, Any] | None:
         """Publish on the fixed cadence; returns the message sent (for tests/metrics)."""
@@ -97,18 +105,28 @@ class DescriptionService:
             self._last_publish_ms = now
             result = self._latest_result
             if result is not None and now - result.snapshot.frame.timestamp_ms <= self.config.stale_after_ms:
-                message = self._message(result.snapshot, result.description, result.actions, "vlm")
+                message = self._message(result.snapshot, result.answers, result.environment, result.context, "vlm")
             else:
-                people = self._latest_people
-                message = self._message(people, template_description(people, mention_names=self.config.mention_names),
-                                        {}, "perception")
+                message = self._message(self._latest_people, {}, None, self._latest_context, "perception")
         self.publish(message)
         return message
 
-    def _message(self, snapshot: PeopleFrame, description: str, actions: dict[str, str], source: str) -> dict[str, Any]:
+    def _message(self, snapshot: PeopleFrame, answers: dict[str, tuple[str | None, str | None]],
+                 environment: str | None, context: dict[str, Any], source: str) -> dict[str, Any]:
+        people = ordered_people(snapshot.people)[: self.config.max_people]
+        observations = build_observations(snapshot, people, answers=answers, environment=environment,
+                                          looking_at=context.get("looking_at"), expressions=context.get("expressions"),
+                                          previous=self._published_labels, mention_names=self.config.mention_names,
+                                          object_names=CHINESE_LABELS, max_objects=self.config.max_objects)
+        description = compose_description(observations, self.config.max_description_chars)
+        actions = {row["subject_id"]: "，".join(part for part in (row["action"], row["holding"] and f"手里拿着{row['holding']}")
+                                                if part)
+                   for row in observations["people"] if row["action"] or row["holding"]}
         facts = build_facts(snapshot, actions=actions, previous_people=self._published_people,
                             max_objects=self.config.max_objects, include_identity=self.config.include_identity)
         self._published_people = {person.subject_id for person in snapshot.people}
+        self._published_labels = {row["subject_id"]: row["label"] for row in observations["people"]}
+        self._last_description = description
         self.last_source = source
         frame = snapshot.frame
         return {
@@ -117,6 +135,7 @@ class DescriptionService:
             "description": description,
             "timestamp": frame.timestamp_ms,
             "facts": facts,
+            "observations": observations,
             "camera_id": self.camera_id,
             "frame_id": frame.frame_id,
             "source": source,
@@ -124,31 +143,29 @@ class DescriptionService:
         }
 
     # ------------------------------------------------------------- worker
-    def _describe(self, snapshot: PeopleFrame) -> None:
+    def _describe(self, snapshot: PeopleFrame, context: dict[str, Any]) -> None:
         started = time.perf_counter()
         try:
             people = ordered_people(snapshot.people)[: self.config.max_people]
-            prompt, image, names = scene_request(snapshot, people, self.config)
-            scene = self._executor.submit(self.client.ask, prompt, image,
-                                          max_edge=self.config.image_max_edge, max_tokens=160,
-                                          max_chars=self.config.max_description_chars)
+            scene = self._executor.submit(self.client.ask, self.config.environment_prompt, snapshot.frame.image,
+                                          max_edge=self.config.image_max_edge, max_tokens=60, max_chars=40)
             crops = {}
             for person in people:
                 crop = person_crop(snapshot, person)
                 if crop is not None:
                     crops[person.subject_id] = self._executor.submit(
                         self.client.ask, self.config.person_prompt, crop,
-                        max_edge=self.config.crop_max_edge, max_tokens=48, max_chars=24)
-            description = name_people(scene.result(timeout=self.config.request_timeout_s)[0], names)
-            actions = {}
+                        max_edge=self.config.crop_max_edge, max_tokens=60, max_chars=60)
+            environment = keep_positive(scene.result(timeout=self.config.request_timeout_s)[0]) or None
+            answers = {}
             for subject_id, future in crops.items():
                 try:
-                    actions[subject_id] = future.result(timeout=self.config.request_timeout_s)[0]
+                    answers[subject_id] = parse_person_answer(future.result(timeout=self.config.request_timeout_s)[0])
                 except Exception as exc:  # one failed crop must not drop the scene
                     logger.debug("person crop failed for %s: %s", subject_id, exc)
             elapsed = (time.perf_counter() - started) * 1000
             with self._lock:
-                self._latest_result = _Result(snapshot, description, actions, elapsed)
+                self._latest_result = _Result(snapshot, answers, environment, context, elapsed)
                 self.runs += 1
                 self.last_inference_ms = round(elapsed, 1)
                 self.last_error = None
@@ -167,7 +184,7 @@ class DescriptionService:
             return {"enabled": self.client is not None, "runs": self.runs, "failures": self.failures,
                     "last_error": self.last_error, "last_inference_ms": self.last_inference_ms,
                     "last_source": self.last_source,
-                    "last_description": result.description if result else None,
+                    "last_description": self._last_description,
                     "last_frame_id": result.snapshot.frame.frame_id if result else None}
 
     def close(self) -> None:

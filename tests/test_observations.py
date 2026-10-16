@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import json
+import unittest
+
+from tests.helpers import people_frame, person
+from vision_service.description.observations import (build_observations, compose_description, keep_positive,
+                                                      parse_person_answer, position_of)
+from vision_service.types import Box, Detection
+
+PERSON_KEYS = {"subject_id", "label", "name", "known", "identity_state", "identity_confidence", "position",
+               "action", "holding", "expression", "is_gaze_target"}
+TOP_KEYS = {"version", "people_count", "looking_at", "people", "environment", "objects", "changes"}
+
+
+class ParsingTests(unittest.TestCase):
+    def test_two_line_answers(self) -> None:
+        self.assertEqual(parse_person_answer("在做：坐着看电脑拿着：手机，黑色"), ("坐着看电脑", "黑色的手机"))
+        self.assertEqual(parse_person_answer("做：戴帽子拿着：无"), ("戴帽子", None))
+        self.assertEqual(parse_person_answer("动作：站着 手里：看不到手"), ("站着", None))
+        self.assertEqual(parse_person_answer("穿着宇航服站立，手持头盔。"), ("穿着宇航服站立，手持头盔", None))
+
+    def test_negative_or_unsure_clauses_are_dropped(self) -> None:
+        self.assertEqual(keep_positive("坐在桌前，手里没有拿东西，看不清表情"), "坐在桌前")
+        self.assertEqual(keep_positive("没有明显动作"), "")
+
+
+class ObservationTests(unittest.TestCase):
+    def frame(self):
+        return people_frame([person(3, (100, 100, 500, 1000), (200, 150, 300, 280), name="张三"),
+                             person(7, (1500, 300, 1700, 700)), person(9, (860, 500, 1000, 760))],
+                            [Detection("cell phone", Box(300, 500, 360, 560), 0.8, 1), Detection("cup", Box(1200, 900, 1260, 960), 0.7, 2)])
+
+    def test_schema_keys_are_always_present_and_json_safe(self) -> None:
+        frame = self.frame()
+        observations = build_observations(frame, frame.people, previous={})
+        self.assertEqual(set(observations), TOP_KEYS)
+        self.assertTrue(all(set(row) == PERSON_KEYS for row in observations["people"]))
+        json.dumps(observations, ensure_ascii=False)
+        empty = build_observations(people_frame([]), [])
+        self.assertEqual(set(empty), TOP_KEYS)
+        self.assertEqual((empty["people"], empty["objects"], empty["changes"], empty["looking_at"]), ([], [], [], None))
+
+    def test_labels_positions_and_object_binding(self) -> None:
+        frame = self.frame()
+        observations = build_observations(frame, frame.people, looking_at="person_7",
+                                          object_names={"cell phone": "手机", "cup": "杯子"})
+        labels = [(row["subject_id"], row["label"], row["position"]["side"], row["position"]["distance"])
+                  for row in observations["people"]]
+        self.assertEqual(labels, [("person_3", "张三", "left", "near"), ("person_7", "一位朋友", "right", "middle"),
+                                  ("person_9", "另一位朋友", "center", "far")])
+        self.assertEqual([row["is_gaze_target"] for row in observations["people"]], [False, True, False])
+        phone, cup = observations["objects"]
+        self.assertEqual((phone["name"], phone["near_subject_id"], phone["near_label"]), ("手机", "person_3", "张三"))
+        self.assertEqual((cup["name"], cup["near_subject_id"]), ("杯子", None))
+
+    def test_changes_are_structured(self) -> None:
+        frame = self.frame()
+        observations = build_observations(frame, frame.people[:1], previous={"person_5": "一位朋友"})
+        self.assertEqual(observations["changes"], [
+            {"type": "appeared", "subject_id": "person_3", "label": "张三"},
+            {"type": "left", "subject_id": "person_5", "label": "一位朋友"}])
+
+    def test_description_has_one_sentence_per_person_led_by_the_label(self) -> None:
+        frame = self.frame()
+        observations = build_observations(frame, frame.people[:2], answers={"person_3": ("坐着看手机", "黑色的手机")},
+                                          environment="办公室，桌上有电脑", previous={"person_7": "一位朋友"})
+        self.assertEqual(compose_description(observations),
+                         "张三刚出现。张三在左边，离我比较近，坐着看手机，手里拿着黑色的手机。一位朋友在右边。周围是办公室，桌上有电脑。")
+        self.assertEqual(compose_description(build_observations(people_frame([]), [])), "现在没看到人。")
+
+    def test_position_text(self) -> None:
+        self.assertEqual(position_of(Box(700, 0, 1200, 1000), 1920, 1080)["text"], "在我面前")
+        self.assertEqual(position_of(Box(1700, 600, 1800, 800), 1920, 1080)["text"], "在右边，离我比较远")
+
+
+if __name__ == "__main__":
+    unittest.main()

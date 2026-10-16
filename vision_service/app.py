@@ -88,7 +88,7 @@ class VisionApp:
         self._face_events(parts.registration.capture(
             frame.image, people.face_tracks,
             decision.person.face.track_id if decision.person and decision.person.face else None))
-        parts.description.offer(people)
+        parts.description.offer(people, looking_at=decision.subject_id, expressions=self._last_expression)
         parts.description.tick()
         with self._lock:
             self._last_people, self._last_decision = people, decision

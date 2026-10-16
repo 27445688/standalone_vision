@@ -292,10 +292,9 @@ class DescriptionConfig:
     request_timeout_s: float = 8.0
     max_description_chars: int = 240
     include_identity: bool = False
-    mention_names: bool = True  # say recognised people's names in the spoken description
-    scene_prompt: str = '这是你（服务机器人）眼前的画面。{who}，提到人时就用这个编号称呼。用两三句自然的口语、不超过70个字，说说你看到了什么：每个人在做什么，手里拿着什么具体东西（说出名称，看得清就说颜色），最后可以带半句环境。只说眼前看得到的，不要猜他们的身份、场合或打算，不要提问。'
-    empty_scene_prompt: str = '这是你（服务机器人）眼前的画面，现在没有人。用一两句自然的口语、不超过40个字，说说你看到的环境和主要物品，说出具体是什么东西。只说眼前看得到的，不要提问。'
-    person_prompt: str = '这个人在做什么？手里有东西的话是什么？用不超过20个字回答，看不清或没拿东西就不提。'
+    mention_names: bool = True  # label recognised people by name in the description and observations
+    environment_prompt: str = '不要管人。用不超过20个字的名词短语说说这是什么地方、有哪些显眼的东西，不要写完整句子。'
+    person_prompt: str = '看这个人，只回答两行：\n在做：（不超过12个字）\n拿着：（手里的东西和颜色；看不到手或没拿东西写“无”）'
 
 
 @dataclass(frozen=True)

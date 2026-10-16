@@ -184,7 +184,7 @@ function renderDescription(info, state) {
   const shown = pick("visualllm", info);
   const p = shown && shown.payload;
   const status = (state && state.description) || {};
-  $("desc-source").textContent = p ? (p.source === "vlm" ? "模型描述" : "感知模板") : "—";
+  $("desc-source").textContent = p ? (p.source === "vlm" ? "模型观察" : "仅感知") : "—";
   $("desc-source").className = "badge" + (p && p.source === "vlm" ? " ok" : p ? " warn" : "");
   $("desc-text").replaceChildren(p ? p.description : el("span", {class: "empty"}, "还没有发送描述"));
   $("desc-stats").replaceChildren(stat("发送", age(shown && shown.sent_at_ms)),
@@ -192,10 +192,25 @@ function renderDescription(info, state) {
     stat("frame_id", p ? p.frame_id : "—"),
     stat("频率", rate(info && info.messages)), stat("模型耗时", status.last_inference_ms != null ? status.last_inference_ms + " ms" : "—"),
     stat("失败", status.failures ?? 0), status.last_error ? el("span", {class: "error"}, "错误：" + status.last_error) : "");
-  const subjects = (p && p.facts && p.facts.subjects) || [];
-  $("desc-subjects").replaceChildren(...(subjects.length ? [el("tr", {}, ...["编号", "类型", "位置", "动作", "置信度"].map((h) => el("th", {}, h)))] : []),
-    ...subjects.map((s) => el("tr", {}, el("td", {}, s.id), el("td", {}, s.kind), el("td", {}, s.position || ""),
-                                       el("td", {}, s.action || ""), el("td", {}, s.confidence ?? ""))));
+  const obs = p && p.observations;
+  if (obs) {  // structured observations v1: one row per person, all from the same frame
+    const rows = obs.people.map((x) => el("tr", {}, el("td", {}, x.label + (x.is_gaze_target ? " 👀" : "")),
+      el("td", {}, x.subject_id), el("td", {}, x.position ? x.position.text : "—"), el("td", {}, x.action || "—"),
+      el("td", {}, x.holding || "—"), el("td", {}, x.expression || "—")));
+    const extra = [];
+    if (obs.environment) extra.push(el("tr", {}, el("td", {}, "环境"), el("td", {colspan: "5"}, obs.environment)));
+    if (obs.objects.length) extra.push(el("tr", {}, el("td", {}, "物品"), el("td", {colspan: "5"},
+      obs.objects.map((o) => o.name + (o.near_label ? `（${o.near_label}身边）` : "")).join("、"))));
+    if (obs.changes.length) extra.push(el("tr", {}, el("td", {}, "变化"), el("td", {colspan: "5"},
+      obs.changes.map((c) => c.label + (c.type === "appeared" ? "出现" : "离开")).join("、"))));
+    $("desc-subjects").replaceChildren(
+      el("tr", {}, ...["称呼", "编号", "位置", "在做", "拿着", "表情"].map((h) => el("th", {}, h))), ...rows, ...extra);
+  } else {
+    const subjects = (p && p.facts && p.facts.subjects) || [];
+    $("desc-subjects").replaceChildren(...(subjects.length ? [el("tr", {}, ...["编号", "类型", "位置", "动作", "置信度"].map((h) => el("th", {}, h)))] : []),
+      ...subjects.map((s) => el("tr", {}, el("td", {}, s.id), el("td", {}, s.kind), el("td", {}, s.position || ""),
+                                         el("td", {}, s.action || ""), el("td", {}, s.confidence ?? ""))));
+  }
   renderHistory("visualllm", info, shown);
 }
 
