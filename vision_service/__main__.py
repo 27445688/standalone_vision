@@ -18,6 +18,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--source", choices=["livekit", "camera", "file"], default="livekit",
                         help="livekit (default), a local camera, or a video file")
     parser.add_argument("--file", help="video file for --source file")
+    parser.add_argument("--preview", action="store_true",
+                        help="open the preview window even when config preview.enabled is false")
     parser.add_argument("--headless", action="store_true", help="never open the preview window")
     parser.add_argument("--check", action="store_true", help="load configs and models, probe LM Studio, then exit")
     parser.add_argument("--max-frames", type=int, default=0)
@@ -45,7 +47,8 @@ def check(deployment, config) -> int:
 
         expression = FaceExpressionRuntime(config.expression, project_root=project_path("."))
         if not expression.available:
-            log.error("expression model unavailable: %s", expression.last_error)
+            log.error("expression model unavailable: %s (fetch it with: "
+                      "python -m vision_service.ops.download_models --download)", expression.last_error)
             return 1
     if config.gesture.enabled:
         from vision_service.perception.gesture import GestureStage
@@ -76,7 +79,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from vision_service.app import build
 
-    app = build(deployment, config, source=args.source, file=args.file, headless=args.headless)
+    app = build(deployment, config, source=args.source, file=args.file, headless=args.headless,
+                show_preview=args.preview)
 
     def stop(*_args) -> None:
         app.stop_requested = True

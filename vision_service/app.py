@@ -235,7 +235,7 @@ class VisionApp:
 
 
 def build(deployment: Deployment, config: VisionConfig, *, source: str = "livekit", file: str | None = None,
-          headless: bool = False) -> VisionApp:
+          headless: bool = False, show_preview: bool = False) -> VisionApp:
     """Create real components. Model loading happens here, before any network output."""
     import cv2
 
@@ -308,7 +308,7 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
         raise ValueError("source must be livekit, camera, or file with --file")
 
     preview = None
-    if config.preview.enabled and not headless:
+    if (config.preview.enabled or show_preview) and not headless:
         from vision_service.ops.preview import Preview
 
         preview = Preview(cv2, config.preview.max_width)

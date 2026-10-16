@@ -3,8 +3,8 @@
     python -m vision_service.ops.download_models            # report what is missing
     python -m vision_service.ops.download_models --download # fetch missing files
 
-Model weights are not in git.  YOLO weights are fetched by Ultralytics itself
-on first load when ``models/yolo26n.pt`` is absent.
+Model weights are not in git.  setup_windows.bat and the start scripts run
+``--download``, so a fresh checkout fetches everything it needs.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from pathlib import Path
 from vision_service.config import load_vision, project_path
 
 SOURCES = {
+    "yolo26n.pt":
+        "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt",
     "face_detection_yunet_2023mar.onnx":
         "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
     "face_recognition_sface_2021dec.onnx":
@@ -33,7 +35,7 @@ SOURCES = {
 
 def required_files() -> list[tuple[Path, str | None]]:
     config = load_vision()
-    files: list[tuple[Path, str | None]] = []
+    files: list[tuple[Path, str | None]] = [(project_path(config.person_detector.model), None)]
     if config.face.backend == "opencv_sface":
         for key in ("detector_model", "recognizer_model"):
             files.append((project_path(config.face.opencv_sface[key]), None))

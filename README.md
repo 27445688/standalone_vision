@@ -35,15 +35,20 @@ flowchart LR
 git clone https://github.com/27445688/standalone_vision.git
 cd standalone_vision
 scripts\setup_windows.bat
-.venv\Scripts\python.exe -m vision_service.ops.download_models --download
 scripts\check_windows.bat
-scripts\start_windows.bat
 ```
 
-- 换机器人：`scripts\start_windows.bat B`（读取 `config\deployment.json` 中的 `robots.B`）。
-- 摄像头在另一台电脑：那台执行 `scripts\setup_windows.bat camera`，再运行 `.venv\Scripts\python.exe -m camera_sender --robot A`；本机先 `set ENABLE_CAMERA=0` 再启动。
-- 无人值守：`scripts\start_supervised_windows.bat`，日志在 `runtime_state\<机器人>\logs`。
-- 模型文件不在仓库里：`python -m vision_service.ops.download_models --download`。
+`setup_windows.bat` 会自动下载缺失的模型（模型不在仓库里）。然后按场景二选一启动：
+
+| 脚本 | 画面来源 | 用途 |
+| --- | --- | --- |
+| `scripts\start_camera_dev.bat` | 本机摄像头，直接读取，不经 LiveKit | 开发测试，弹出预览窗口（按 q 或 Esc 退出） |
+| `scripts\start_stream.bat` | 从 LiveKit 拉机器人的画面，不开本机摄像头 | 实际运行，无窗口 |
+
+- 两个脚本启动前都会补下载缺失模型并执行自检；结果都发到该机器人的 Room。
+- 换机器人：在脚本后加机器人名，例如 `scripts\start_stream.bat B`（读取 `config\deployment.json` 中的 `robots.B`）。
+- 无人值守：`scripts\start_supervised_windows.bat`（拉流模式，自动重启），日志在 `runtime_state\<机器人>\logs`。
+- 机器人画面需要由摄像头所在电脑推到 LiveKit：那台执行 `scripts\setup_windows.bat camera`，再运行 `.venv\Scripts\python.exe -m camera_sender --robot A`。
 
 部署细节见[部署运维](docs/部署运维.md)。
 
@@ -85,7 +90,7 @@ scripts\start_windows.bat
 python -m unittest discover -s tests -t .
 ```
 
-共 113 项（2026-10-15，macOS CPU）：配置、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环、人脸库生命周期、表情、手势、推流参数，另有一项真实模型端到端测试（依赖缺失时自动跳过）。尚未在 Windows/GPU、真实摄像头、真实 Room 上验证；Windows 脚本尚未实际执行。
+共 116 项（2026-10-16，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环、人脸库生命周期、表情、手势、推流参数，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
 
 ## 文档
 

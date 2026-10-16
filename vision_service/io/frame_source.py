@@ -230,25 +230,39 @@ class OpenCVFrameSource:
     """Local camera index or video file (looping), read on a background thread."""
 
     def __init__(self, cv2_module: Any, source: int | str, *, width: int = 0, height: int = 0,
-                 fps: int = 0, loop_file: bool = True) -> None:
+                 fps: int = 0, loop_file: bool = True, directshow: bool = os.name == "nt") -> None:
         self.cv2 = cv2_module
         self.source = source
         self.loop_file = loop_file
-        self.capture = cv2_module.VideoCapture(source)
+        self.capture = self._open(source, directshow)
         if not self.capture.isOpened():
             raise RuntimeError(f"cannot open video source {source!r}")
         if isinstance(source, int):
+            if directshow:  # USB cameras give 1080p30 only as MJPEG; DirectShow defaults to raw YUY2
+                self.capture.set(cv2_module.CAP_PROP_FOURCC, cv2_module.VideoWriter_fourcc(*"MJPG"))
             if width and height:
                 self.capture.set(cv2_module.CAP_PROP_FRAME_WIDTH, width)
                 self.capture.set(cv2_module.CAP_PROP_FRAME_HEIGHT, height)
             if fps:
                 self.capture.set(cv2_module.CAP_PROP_FPS, fps)
+            logger.info("camera %s opened: %.0fx%.0f@%.0f", source,
+                        self.capture.get(cv2_module.CAP_PROP_FRAME_WIDTH),
+                        self.capture.get(cv2_module.CAP_PROP_FRAME_HEIGHT),
+                        self.capture.get(cv2_module.CAP_PROP_FPS))
         reported = float(self.capture.get(cv2_module.CAP_PROP_FPS) or 0)
         self._file_period = 1.0 / reported if not isinstance(source, int) and reported > 0 else 0.0
         self._slot = _LatestSlot()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="opencv-frames", daemon=True)
         self._thread.start()
+
+    def _open(self, source: int | str, directshow: bool) -> Any:
+        if isinstance(source, int) and directshow:
+            capture = self.cv2.VideoCapture(source, self.cv2.CAP_DSHOW)
+            if capture.isOpened():
+                return capture
+            capture.release()
+        return self.cv2.VideoCapture(source)
 
     def _run(self) -> None:
         while not self._stop.is_set():

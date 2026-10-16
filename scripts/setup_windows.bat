@@ -61,10 +61,11 @@ if /I "%PROFILE%"=="insightface" (
   "%VENV_PYTHON%" -m pip install -r requirements-insightface.txt || exit /b 1
 )
 "%VENV_PYTHON%" -c "import cv2, websockets, mediapipe, onnxruntime, ultralytics, lap, torch; from livekit import api, rtc; assert hasattr(cv2, 'FaceDetectorYN_create'); print('[SETUP] torch', torch.__version__, 'CUDA', torch.cuda.is_available(), 'ORT', onnxruntime.get_available_providers())" || exit /b 1
-"%VENV_PYTHON%" -m vision_service.ops.download_models
+echo [SETUP] Downloading missing model files...
+"%VENV_PYTHON%" -m vision_service.ops.download_models --download
 if errorlevel 1 (
-  echo [SETUP] Some model files are missing. Run:
-  echo     .venv\Scripts\python.exe -m vision_service.ops.download_models --download
+  echo [WARN] Some model files could not be downloaded. Copy them into models\ and run:
+  echo     .venv\Scripts\python.exe -m vision_service.ops.download_models
 )
 echo [OK] Vision packages installed.
 exit /b 0

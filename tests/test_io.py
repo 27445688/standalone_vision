@@ -146,6 +146,40 @@ class FrameSourceTests(unittest.TestCase):
             self.assertEqual((first.width, first.height), (64, 48))
             self.assertGreater(second.frame_id, first.frame_id)
 
+    def test_windows_camera_uses_directshow_mjpeg(self) -> None:
+        calls: list[tuple] = []
+
+        class FakeCapture:
+            def __init__(self, *args) -> None:
+                calls.append(("open", *args))
+
+            def isOpened(self) -> bool:
+                return True
+
+            def set(self, prop, value) -> bool:
+                calls.append(("set", prop, value))
+                return True
+
+            def get(self, _prop) -> float:
+                return 0.0
+
+            def read(self):
+                time.sleep(0.01)
+                return False, None
+
+            def release(self) -> None:
+                pass
+
+        fake = type("FakeCv2", (), {"VideoCapture": FakeCapture, "CAP_DSHOW": 700, "CAP_PROP_FOURCC": 6,
+                                    "CAP_PROP_FRAME_WIDTH": 3, "CAP_PROP_FRAME_HEIGHT": 4, "CAP_PROP_FPS": 5,
+                                    "VideoWriter_fourcc": staticmethod(cv2.VideoWriter_fourcc)})
+        source = OpenCVFrameSource(fake, 0, width=1920, height=1080, fps=30, directshow=True)
+        self.addCleanup(source.close)
+        self.assertEqual(calls[0], ("open", 0, 700))
+        settings = [call[1:] for call in calls if call[0] == "set"]
+        # MJPEG must be requested before the resolution, or DirectShow falls back to raw YUY2.
+        self.assertEqual(settings, [(6, cv2.VideoWriter_fourcc(*"MJPG")), (3, 1920), (4, 1080), (5, 30)])
+
 
 if __name__ == "__main__":
     unittest.main()
