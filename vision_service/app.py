@@ -26,6 +26,7 @@ from vision_service.types import PeopleFrame
 logger = logging.getLogger(__name__)
 
 MANAGEMENT_PER_STEP = 4
+EXPRESSION_HOLD_MS = 1500  # the expression model runs at ~5 fps; keep its last answer between runs
 FACE_EVENT_DETAILS = ("saved", "target_samples", "phase", "error", "reason", "deleted", "people", "samples")
 
 
@@ -65,6 +66,7 @@ class VisionApp:
         self.stop_requested = False
         self.last_error: str | None = None
         self._last_expression: dict[str, str] = {}  # gaze target -> expression, for the preview
+        self._expression_memory: tuple[str, str, int] | None = None  # (subject_id, expression, frame ms)
 
     # ---------------------------------------------------------- main loop
     def step(self) -> bool:
@@ -141,7 +143,8 @@ class VisionApp:
         timings = people.timings_ms
         if self.config.output.legacy_face:
             started = time.perf_counter()
-            expression = self._expression(people, decision)
+            expression = self._held_expression(decision.subject_id, self._expression(people, decision),
+                                               frame.timestamp_ms)
             timings["expression"] = (time.perf_counter() - started) * 1000
             self._last_expression = {decision.subject_id: expression} if decision.subject_id and expression else {}
             face = legacy_face(decision.person, frame.width, frame.height, expression)
@@ -152,6 +155,16 @@ class VisionApp:
             if message is not None:
                 timings["gesture"] = (time.perf_counter() - started) * 1000
                 parts.perception_out.publish("gesture", message)
+
+    def _held_expression(self, subject_id: str | None, expression: str | None, now_ms: int) -> str | None:
+        """The latest expression of the same gaze target, for frames between expression-model runs."""
+        if subject_id and expression:
+            self._expression_memory = (subject_id, expression, now_ms)
+            return expression
+        memory = self._expression_memory
+        if subject_id and memory and memory[0] == subject_id and now_ms - memory[2] <= EXPRESSION_HOLD_MS:
+            return memory[1]
+        return None
 
     def _expression(self, people: PeopleFrame, decision: GazeDecision) -> str | None:
         expression = self.parts.expression

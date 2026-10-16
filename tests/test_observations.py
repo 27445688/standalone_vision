@@ -20,6 +20,13 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(parse_person_answer("动作：站着 手里：看不到手"), ("站着", None))
         self.assertEqual(parse_person_answer("穿着宇航服站立，手持头盔。"), ("穿着宇航服站立，手持头盔", None))
 
+    def test_environment_keeps_only_the_surroundings(self) -> None:
+        from vision_service.description.observations import scene_only
+        self.assertEqual(scene_only("室内场景，人物坐桌前，有耳机和柜子"), "室内场景，有耳机和柜子")
+        self.assertEqual(scene_only("室内场景，穿着黑色衣服的人"), "室内场景")
+        self.assertEqual(scene_only("室内学习场景，人物专注工作"), "室内学习场景")
+        self.assertEqual(scene_only("办公环境，有电脑和耳机"), "办公环境，有电脑和耳机")
+
     def test_negative_or_unsure_clauses_are_dropped(self) -> None:
         self.assertEqual(keep_positive("坐在桌前，手里没有拿东西，看不清表情"), "坐在桌前")
         self.assertEqual(keep_positive("没有明显动作"), "")

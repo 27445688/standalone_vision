@@ -29,6 +29,9 @@ STRANGERS = ("一位朋友", "另一位朋友", "第三位朋友", "第四位朋
 SIDE_TEXT = {"left": "左边", "center": "正前方", "right": "右边"}
 NEGATIVE = re.compile(r"没(?:有)?(?:拿|明显|什么|看到|动作|东西)|空手|看不(?:清|到|出)|不(?:清楚|确定|太清|明显)|"
                       r"无法|似乎没|好像没|未(?:拿|见)|^无$|^没有$")
+# The surroundings answer sometimes describes the person too ("人物坐桌前", "穿着黑色衣服的人");
+# that belongs to people[], so such clauses are dropped from ``environment``.
+PERSON_CLAUSE = re.compile(r"人物|有人|的人|男人|女人|男子|女子|他|她|戴着?|穿着?|坐(?:在|着)|站(?:在|着)|专注|^人")
 ANSWER_LABEL = re.compile(r"^(?:在做|做|动作)\s*[：:]\s*")
 HOLDING_SPLIT = re.compile(r"(?:拿着|手里)\s*[：:]")
 ITEM_COLOUR = re.compile(r"^(?P<item>[^，,、]+)[，,、]\s*(?P<colour>[一-龥]{1,3}色)$")
@@ -38,6 +41,12 @@ def keep_positive(text: str) -> str:
     """Drop clauses that say something is absent or unclear."""
     clauses = [clause.strip() for clause in re.split(r"[，,。；;！!？?]", text or "")]
     return "，".join(clause for clause in clauses if clause and not NEGATIVE.search(clause))
+
+
+def scene_only(text: str) -> str:
+    """Drop clauses of the surroundings answer that are about a person."""
+    clauses = [clause.strip() for clause in re.split(r"[，,。；;！!？?]", text or "")]
+    return "，".join(clause for clause in clauses if clause and not PERSON_CLAUSE.search(clause))
 
 
 def parse_person_answer(text: str) -> tuple[str | None, str | None]:
@@ -153,7 +162,7 @@ def build_observations(snapshot: PeopleFrame, people: list[Person], *,
         "people_count": len(snapshot.people),
         "looking_at": looking_at if any(person.subject_id == looking_at for person in people) else None,
         "people": rows,
-        "environment": keep_positive(environment or "") or None,
+        "environment": scene_only(keep_positive(environment or "")) or None,
         "objects": _objects(snapshot, people, labels, object_names or {}, max_objects),
         "changes": changes,
     }

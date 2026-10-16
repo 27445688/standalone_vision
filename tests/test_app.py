@@ -111,6 +111,13 @@ class AppTests(unittest.TestCase):
         self.assertEqual(perception.last("face")["tracks"], [])
         self.assertFalse(app.health()["ready"])
 
+    def test_expression_is_held_briefly_for_the_same_gaze_target(self) -> None:
+        app, _perception, _ = self.make([frame(1)], {1: []})
+        self.assertEqual(app._held_expression("person_1", "高兴", 1000), "高兴")
+        self.assertEqual(app._held_expression("person_1", None, 2000), "高兴")   # between expression-model runs
+        self.assertIsNone(app._held_expression("person_2", None, 2100))         # another person: never borrowed
+        self.assertIsNone(app._held_expression("person_1", None, 2600))         # older than the hold window
+
     def test_outbox_lists_both_room_channels(self) -> None:
         app, _perception, _ = self.make([frame(1)], {1: []})
         channels = app.outbox()["channels"]
