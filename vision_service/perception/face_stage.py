@@ -107,7 +107,10 @@ class FaceStage:
         scan = (not people or since_scan >= self.config.full_scan_interval_ms
                 or (not detections and since_scan >= ROI_MISS_RESCAN_MS))
         if scan:
-            detections.extend(self._full_scan(frame, analysis))
+            # A face already found in a full-resolution person crop keeps that detection; the
+            # (possibly downscaled) full scan only adds faces the crops missed.
+            detections.extend(face for face in self._full_scan(frame, analysis)
+                              if all(bbox_iou(face.bbox, kept.bbox) < DUPLICATE_IOU for kept in detections))
             self._last_full_scan_ms = now
         self.last_source = ("roi+full" if scan and people else "full") if scan else "roi"
         return detections

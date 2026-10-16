@@ -26,8 +26,13 @@ def resolve_device(configured: str, cuda_available: bool) -> str:
 def _default_model_factory(model_ref: str) -> Any:
     # Never let Ultralytics pip-install packages into the deployment at runtime.
     os.environ.setdefault("YOLO_AUTOINSTALL", "false")
+    import cv2
     from ultralytics import YOLO
 
+    # Importing Ultralytics calls cv2.setNumThreads(0) (meant for PyTorch DataLoader workers,
+    # which we never use).  That leaves YuNet/SFace single-threaded and the face stage 2-3x
+    # slower, so give OpenCV back its default thread count.
+    cv2.setNumThreads(-1)
     return YOLO(model_ref, verbose=False)
 
 

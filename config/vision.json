@@ -27,6 +27,7 @@
       "detector_model": "models/face/face_detection_yunet_2023mar.onnx",
       "recognizer_model": "models/face/face_recognition_sface_2021dec.onnx",
       "score_threshold": 0.85,
+      "detect_max_width": 640,
       "nms_threshold": 0.3,
       "top_k": 5000,
       "recognition": {

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,6 +67,8 @@ class RealModelTests(unittest.TestCase):
 
             app = build(load_deployment(deployment_path), load_vision(vision_path), source="file", file=video,
                         headless=True)
+            if (os.cpu_count() or 1) > 1:  # loading YOLO must not leave the face models single-threaded
+                self.assertGreater(cv2.getNumThreads(), 1)
             seen: set[str] = set()
             process = app.parts.pipeline.process
 

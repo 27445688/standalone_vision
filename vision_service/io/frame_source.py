@@ -245,16 +245,24 @@ class OpenCVFrameSource:
                 self.capture.set(cv2_module.CAP_PROP_FRAME_HEIGHT, height)
             if fps:
                 self.capture.set(cv2_module.CAP_PROP_FPS, fps)
-            logger.info("camera %s opened: %.0fx%.0f@%.0f", source,
+            if directshow and self._fourcc() != "MJPG":  # some drivers only accept it after the size
+                self.capture.set(cv2_module.CAP_PROP_FOURCC, cv2_module.VideoWriter_fourcc(*"MJPG"))
+            logger.info("camera %s opened: %.0fx%.0f@%.0f format=%s (source_fps in the perf log is what "
+                        "the camera really delivers; ~10 at 720p usually means raw YUY2 over USB 2.0 or "
+                        "long auto-exposure in dim light)", source,
                         self.capture.get(cv2_module.CAP_PROP_FRAME_WIDTH),
                         self.capture.get(cv2_module.CAP_PROP_FRAME_HEIGHT),
-                        self.capture.get(cv2_module.CAP_PROP_FPS))
+                        self.capture.get(cv2_module.CAP_PROP_FPS), self._fourcc() or "unknown")
         reported = float(self.capture.get(cv2_module.CAP_PROP_FPS) or 0)
         self._file_period = 1.0 / reported if not isinstance(source, int) and reported > 0 else 0.0
         self._slot = _LatestSlot()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="opencv-frames", daemon=True)
         self._thread.start()
+
+    def _fourcc(self) -> str:
+        code = int(self.capture.get(self.cv2.CAP_PROP_FOURCC) or 0)
+        return "".join(chr((code >> 8 * shift) & 0xFF) for shift in range(4)).strip("\x00 ") if code > 0 else ""
 
     def _open(self, source: int | str, directshow: bool) -> Any:
         if isinstance(source, int) and directshow:

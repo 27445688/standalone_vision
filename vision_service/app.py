@@ -95,12 +95,14 @@ class VisionApp:
             self._last_frame_ms = frame.timestamp_ms
         self._stream_lost_sent = False
         self.processed += 1
+        if parts.preview is not None:
+            started = time.perf_counter()
+            if not parts.preview.show(people, decision, parts.registration.display(),
+                                      parts.gesture.overlay() if parts.gesture is not None else None,
+                                      parts.description.status(), self._last_expression):
+                self.stop_requested = True
+            people.timings_ms["preview"] = (time.perf_counter() - started) * 1000
         self.metrics.record(people.timings_ms)
-        if parts.preview is not None and not parts.preview.show(
-                people, decision, parts.registration.display(),
-                parts.gesture.overlay() if parts.gesture is not None else None, parts.description.status(),
-                self._last_expression):
-            self.stop_requested = True
         self._log_metrics()
         return not self.stop_requested
 
@@ -136,14 +138,19 @@ class VisionApp:
         expires = frame.timestamp_ms + ttl
         parts.perception_out.publish("people", people_message(people, decision, camera_id=self.camera_id, ttl_ms=ttl),
                                      expires_at_ms=expires)
+        timings = people.timings_ms
         if self.config.output.legacy_face:
+            started = time.perf_counter()
             expression = self._expression(people, decision)
+            timings["expression"] = (time.perf_counter() - started) * 1000
             self._last_expression = {decision.subject_id: expression} if decision.subject_id and expression else {}
             face = legacy_face(decision.person, frame.width, frame.height, expression)
             parts.perception_out.publish("face", face, expires_at_ms=expires if face["tracks"] else None)
         if parts.gesture is not None and people.analysis_image is not None:
+            started = time.perf_counter()
             message = parts.gesture.process(people.analysis_image)
             if message is not None:
+                timings["gesture"] = (time.perf_counter() - started) * 1000
                 parts.perception_out.publish("gesture", message)
 
     def _expression(self, people: PeopleFrame, decision: GazeDecision) -> str | None:

@@ -343,6 +343,9 @@ class OpenCVSFaceBackend:
         )
         self.model_root = self.detector_path.parent
         self.score_threshold = float(config.get("score_threshold", 0.85))
+        # YuNet runs on a copy no wider than this; boxes and landmarks are scaled back and the
+        # SFace embedding is still taken from the full-resolution image (0 = never downscale).
+        self.detect_max_width = max(0, int(config.get("detect_max_width", 0)))
         self.nms_threshold = float(config.get("nms_threshold", 0.3))
         self.top_k = int(config.get("top_k", 5000))
         self.recognition_overrides = dict(config.get("recognition", {}))
@@ -495,13 +498,21 @@ class OpenCVSFaceBackend:
         if not self.ready:
             raise ModelUnavailable(self.error or "OpenCV YuNet/SFace is not loaded")
         frame_h, frame_w = frame.shape[:2]
-        self.detector.setInputSize((frame_w, frame_h))
-        _, faces = self.detector.detect(frame)
+        scale, image = 1.0, frame
+        if self.detect_max_width and frame_w > self.detect_max_width:
+            scale = frame_w / self.detect_max_width
+            image = cv2.resize(frame, (self.detect_max_width, max(1, round(frame_h / scale))),
+                               interpolation=cv2.INTER_AREA)
+        self.detector.setInputSize((image.shape[1], image.shape[0]))
+        _, faces = self.detector.detect(image)
         if faces is None:
             return []
         rows = np.asarray(faces, dtype=np.float32)
         if rows.ndim == 1:
             rows = rows.reshape(1, -1)
+        if scale != 1.0:
+            rows = rows.copy()
+            rows[:, :14] *= scale  # box (x, y, w, h) and five landmarks back to full-frame pixels
         detections: list[OpenCVSFaceDetection] = []
         for row in rows:
             row = np.asarray(row, dtype=np.float32).reshape(-1)
