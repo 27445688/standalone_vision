@@ -351,6 +351,20 @@ class GestureStageTests(unittest.TestCase):
         self.assertIsNone(stage.process(image, now=1.05))
         self.assertIsNotNone(stage.process(image, now=1.11))
 
+    def test_overlay_reports_hands_and_finger_without_changing_the_wire_message(self) -> None:
+        config = GestureConfig(max_fps=1000.0, single_finger={"minimum_hold_s": 0.0, "confirm_frames": 3,
+                                                              "window_size": 4, "release_frames": 3})
+        stage = GestureStage(config, engine=_FakeEngine([[self._hand()]] * 4))
+        image = np.zeros((480, 640, 3), np.uint8)
+        for index in range(4):
+            message = stage.process(image, now=index * 0.1)
+        overlay = stage.overlay()
+        self.assertEqual(set(message["gesture"]), {"state", "active_finger_length_ratio"})
+        self.assertIn(overlay["state"], ("start", "active"))
+        self.assertEqual(overlay["finger"], "index")
+        self.assertEqual(len(overlay["hands"][0]["landmarks"]), 21)
+        self.assertEqual(overlay["hands"][0]["name"], "Pointing_Up")
+
     def test_no_hands_reports_idle(self) -> None:
         stage = GestureStage(GestureConfig(max_fps=1000.0), engine=_FakeEngine([[]]))
         message = stage.process(np.zeros((10, 10, 3), np.uint8), now=0.0)

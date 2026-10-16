@@ -695,6 +695,9 @@ class GestureStage:
         self.hands: dict[int, _HandState] = {}
         self.primary: int | None = None
         self._last_run = -1e9
+        self.last_hands: list[dict[str, Any]] = []
+        self.last_message: dict[str, Any] | None = None
+        self.last_finger: str | None = None
 
     def _new_state(self, raw: dict[str, Any]) -> _HandState:
         return _HandState(SingleFingerCommandDetector({"enabled": True, **self.single}),
@@ -709,6 +712,7 @@ class GestureStage:
         self._last_run = now
         size = (int(image.shape[1]), int(image.shape[0]))
         result = self.engine.infer(image)
+        self.last_hands = list(result.get("hands") or [])
         observed = {int(hand["hand_track_id"]): hand for hand in result.get("hands") or []
                     if hand.get("hand_track_id") is not None}
         for track_id, raw in observed.items():
@@ -733,11 +737,21 @@ class GestureStage:
                 del steps[track_id]
         self._choose_primary(steps, result.get("primary_hand_track_id"))
         if self.primary is None or self.primary not in steps:
-            return legacy_gesture("idle", 0.0)
+            self.last_message, self.last_finger = legacy_gesture("idle", 0.0), None
+            return self.last_message
         state, step = self.hands[self.primary], steps[self.primary]
         finger = step.finger or state.detector.active_finger
         ratio = hand_size_metrics(state.raw.get("landmarks", []), finger, size)["active_finger_length_ratio"]
-        return legacy_gesture(step.state or ("active" if state.detector.command_active else "idle"), ratio)
+        self.last_message = legacy_gesture(step.state or ("active" if state.detector.command_active else "idle"), ratio)
+        self.last_finger = finger
+        return self.last_message
+
+    def overlay(self) -> dict[str, Any]:
+        """Hands (normalised landmarks) and the last command state, for the preview window."""
+        gesture = (self.last_message or {}).get("gesture") or {}
+        return {"state": gesture.get("state"), "finger": self.last_finger,
+                "hands": [{"landmarks": hand.get("landmarks") or [], "name": hand.get("name"),
+                           "score": hand.get("score")} for hand in self.last_hands]}
 
     def _choose_primary(self, steps: dict[int, GestureCommandStep], engine_primary: Any) -> None:
         due = [track_id for track_id, step in steps.items() if step.due]

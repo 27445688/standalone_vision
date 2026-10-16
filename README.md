@@ -50,6 +50,8 @@ scripts\check_windows.bat
 - 无人值守：`scripts\start_supervised_windows.bat`（拉流模式，自动重启），日志在 `runtime_state\<机器人>\logs`。
 - 机器人画面需要由摄像头所在电脑推到 LiveKit：那台执行 `scripts\setup_windows.bat camera`，再运行 `.venv\Scripts\python.exe -m camera_sender --robot A`。
 
+启动后用浏览器打开 `http://<视觉主机>:8766/`（机器人 B 为 8767），能实时看到发往两个房间的每类消息：连接状态、画面描述、人员坐标示意图、注视人脸、手势，以及每类最近 20 条原始 JSON。
+
 部署细节见[部署运维](docs/部署运维.md)。
 
 ## 配置：地址只改一处
@@ -90,7 +92,7 @@ scripts\check_windows.bat
 python -m unittest discover -s tests -t .
 ```
 
-共 121 项（2026-10-16，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环、人脸库生命周期、表情、手势、推流参数，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
+共 137 项（2026-10-16，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环、人脸库生命周期、表情、手势、推流参数，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
 
 ## 文档
 

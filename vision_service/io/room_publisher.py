@@ -3,7 +3,8 @@
 Real-time state (people, gaze face, gesture, scene facts) is only useful when
 fresh, so each key holds one slot that newer messages overwrite.  Sending is
 woken by ``publish`` instead of polling.  The connection reconnects with
-exponential backoff; nothing is persisted across restarts.
+exponential backoff; nothing is persisted across restarts.  The last few sent
+messages per key are kept in memory for the local viewer (``outbox``).
 """
 
 from __future__ import annotations
@@ -13,10 +14,12 @@ import json
 import logging
 import threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
+
+HISTORY_PER_KEY = 20
 
 
 def _default_connect(url: str) -> Any:
@@ -38,6 +41,7 @@ class RoomPublisher:
         self._lock = threading.Lock()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake: asyncio.Event | None = None
+        self._closing: asyncio.Event | None = None  # cuts a reconnect backoff short; new messages do not
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.connected = False
@@ -45,6 +49,8 @@ class RoomPublisher:
         self.dropped_expired = 0
         self.last_sent_at_ms: int | None = None
         self.last_error: str | None = None
+        self._history: dict[str, deque] = {}
+        self._sent_by_key: dict[str, int] = {}
 
     # ------------------------------------------------------------ producer
     def publish(self, key: str, payload: dict[str, Any], *, expires_at_ms: int | None = None) -> None:
@@ -84,12 +90,13 @@ class RoomPublisher:
 
     def close(self) -> None:
         self._stop.set()
-        loop, wake = self._loop, self._wake
-        if loop is not None and wake is not None:
-            try:
-                loop.call_soon_threadsafe(wake.set)
-            except RuntimeError:
-                pass
+        loop = self._loop
+        for event in (self._wake, self._closing):
+            if loop is not None and event is not None:
+                try:
+                    loop.call_soon_threadsafe(event.set)
+                except RuntimeError:
+                    pass
         if self._thread is not None:
             self._thread.join(timeout=3)
 
@@ -100,9 +107,24 @@ class RoomPublisher:
                 "dropped_expired": self.dropped_expired, "last_sent_at_ms": self.last_sent_at_ms,
                 "last_error": self.last_error}
 
+    def outbox(self) -> dict[str, Any]:
+        """Connection state plus the most recent sent messages per key, newest last."""
+        state = self.snapshot()
+        with self._lock:
+            state["keys"] = {key: {"sent": self._sent_by_key.get(key, 0), "messages": list(history)}
+                             for key, history in self._history.items()}
+        return state
+
+    def _remember(self, key: str, payload: dict[str, Any], sent_at_ms: int) -> None:
+        with self._lock:
+            self._sent_by_key[key] = self._sent_by_key.get(key, 0) + 1
+            self._history.setdefault(key, deque(maxlen=HISTORY_PER_KEY)).append(
+                {"sent_at_ms": sent_at_ms, "payload": payload})
+
     async def _run(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._wake = asyncio.Event()
+        self._closing = asyncio.Event()
         backoff = self.min_backoff_s
         while not self._stop.is_set():
             try:
@@ -121,11 +143,10 @@ class RoomPublisher:
                 self.connected = False
             if self._stop.is_set():
                 break
-            try:
-                await asyncio.wait_for(self._wake.wait(), timeout=backoff)
+            try:  # waiting on _wake here would retry on every published frame while the Room is down
+                await asyncio.wait_for(self._closing.wait(), timeout=backoff)
             except asyncio.TimeoutError:
                 pass
-            self._wake.clear()
             backoff = min(self.max_backoff_s, backoff * 2)
 
     async def _send_loop(self, websocket: Any, drain: asyncio.Task) -> None:
@@ -149,6 +170,7 @@ class RoomPublisher:
                 raise
             self.sent += 1
             self.last_sent_at_ms = int(time.time() * 1000)
+            self._remember(key, payload, self.last_sent_at_ms)
 
     def _take_peek_empty(self) -> bool:
         with self._lock:

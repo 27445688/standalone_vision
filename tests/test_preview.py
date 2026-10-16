@@ -6,8 +6,10 @@ import cv2
 import numpy as np
 
 from tests.helpers import people_frame, person
+from tests.test_gesture import GestureCoreTests
 from vision_service.gaze.controller import GazeDecision
-from vision_service.ops.preview import Preview, TextPainter, registration_text
+from vision_service.ops.preview import (Preview, TextPainter, description_text, gaze_text, gesture_text,
+                                        registration_text)
 
 
 class PreviewTests(unittest.TestCase):
@@ -16,22 +18,40 @@ class PreviewTests(unittest.TestCase):
                                   width=1280, height=720)
         self.gaze = GazeDecision(self.frame.people[0], "default", "tracking", "person_1", None)
 
-    def test_registration_banner_text(self) -> None:
+    def test_status_texts(self) -> None:
+        self.assertEqual(gaze_text(self.gaze), "注视：默认看最大的脸 · 跟踪 person_1")
+        self.assertEqual(gaze_text(GazeDecision(None, "default", "idle", None, None)), "注视：默认看最大的脸 · 画面无人脸")
+        self.assertIsNone(gesture_text(None))
+        self.assertEqual(gesture_text({"state": "idle", "hands": []}), "手势：未检测到手")
+        self.assertEqual(gesture_text({"state": "active", "finger": "index", "hands": [{}]}), "手势：单指指令 active（食指）")
         self.assertIsNone(registration_text(None))
         self.assertIn("采集 5/18", registration_text({"name": "张三", "state": "capturing", "saved": 5,
                                                        "target_samples": 18}))
         self.assertEqual(registration_text({"name": "张三", "state": "completed"}), "注册完成：张三")
         self.assertIn("registration_timeout",
                       registration_text({"name": "张三", "state": "failed", "error": "registration_timeout"}))
+        self.assertEqual(description_text({"enabled": True, "last_description": "一人站立", "last_source": "vlm"}),
+                         "描述（模型）：一人站立")
+        self.assertEqual(description_text({"enabled": True, "last_description": None}), "描述：等待第一条…")
 
-    def test_render_draws_labels_and_banner_without_a_window(self) -> None:
+    def test_render_draws_overlays_without_a_window(self) -> None:
         preview = Preview(cv2, 1280)
         plain = preview.render(self.frame, self.gaze)
-        banner = preview.render(self.frame, self.gaze, {"name": "张三", "state": "capturing", "saved": 3,
-                                                         "target_samples": 18, "track_id": 1})
+        hands = {"state": "idle", "finger": None,
+                 "hands": [{"landmarks": GestureCoreTests._single_index_landmarks(), "name": "Pointing_Up", "score": 0.9}]}
+        full = preview.render(self.frame, self.gaze, {"name": "张三", "state": "capturing", "saved": 3,
+                                                       "target_samples": 18, "track_id": 101}, hands,
+                              {"enabled": True, "last_description": "画面中有一人站在门口。" * 12, "last_source": "vlm"})
         self.assertEqual(plain.shape, (720, 1280, 3))
         self.assertTrue(plain.any())
-        self.assertGreater(int(np.count_nonzero(banner != plain)), 0, "the registration banner must be drawn")
+        self.assertGreater(int(np.count_nonzero(full[600:] != plain[600:])), 0, "the description must be drawn")
+        self.assertGreater(int(np.count_nonzero(full != plain)), int(np.count_nonzero(plain)) // 10)
+
+    def test_long_description_wraps_to_the_frame_width(self) -> None:
+        painter = TextPainter(cv2)
+        lines = painter.wrap("描述" * 200, 600, 24)
+        self.assertGreater(len(lines), 1)
+        self.assertEqual("".join(lines), "描述" * 200)
 
     @unittest.skipUnless(TextPainter(cv2).font_path, "no CJK font on this machine")
     def test_chinese_name_is_drawn_with_a_cjk_font(self) -> None:

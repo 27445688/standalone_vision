@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>视觉服务 · 房间数据</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e6eb;
+    --ok: #16a34a; --bad: #dc2626; --warn: #d97706; --accent: #2563eb; --code: #f3f4f6;
+    --body: #22a35a; --face: #f59e0b; --target: #d946ef;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --card: #1a1f26; --text: #e6e8eb; --muted: #9aa3ad; --line: #2b323b;
+      --ok: #22c55e; --bad: #f87171; --warn: #fbbf24; --accent: #60a5fa; --code: #0f1317;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 20px;
+           border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .meta { color: var(--muted); }
+  header .spacer { flex: 1; }
+  button { font: inherit; padding: 5px 14px; border-radius: 6px; border: 1px solid var(--line);
+           background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  main { padding: 16px 20px 40px; display: grid; gap: 16px;
+         grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); max-width: 1500px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .card .sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; word-break: break-all; }
+  .wide { grid-column: 1 / -1; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--bad); }
+  .dot.on { background: var(--ok); }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); font-weight: normal; }
+  .badge.ok { color: var(--ok); border-color: var(--ok); }
+  .badge.warn { color: var(--warn); border-color: var(--warn); }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 13px; }
+  .stats b { color: var(--text); font-weight: 600; }
+  .desc { font-size: 18px; line-height: 1.6; margin: 6px 0 10px; }
+  .empty { color: var(--muted); font-style: italic; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 6px; padding: 10px;
+        margin: 8px 0 0; max-height: 320px; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+  details summary { cursor: pointer; color: var(--accent); margin-top: 8px; font-size: 13px; }
+  .history { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow: auto; font-size: 12px; }
+  .history li { padding: 3px 6px; border-radius: 4px; cursor: pointer; display: flex; gap: 10px; }
+  .history li:hover, .history li.sel { background: var(--code); }
+  .history .t { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  canvas { width: 100%; background: var(--code); border: 1px solid var(--line); border-radius: 6px; display: block; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin: 6px 0; }
+  .legend i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  .banner { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--warn); color: var(--warn); margin-bottom: 10px; }
+  .error { color: var(--bad); }
+  @media (max-width: 520px) { main { grid-template-columns: 1fr; padding: 12px; } header { padding: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>视觉服务 · 发往房间的数据</h1>
+  <span class="meta" id="meta">连接中…</span>
+  <span class="spacer"></span>
+  <span class="meta" id="updated"></span>
+  <button id="pause">暂停</button>
+</header>
+<main>
+  <section class="card" id="channels-card">
+    <h2>房间连接</h2>
+    <div class="sub">每个通道的连接状态与已发送条数（本次启动以来）</div>
+    <div id="channels"></div>
+    <div id="registration"></div>
+  </section>
+
+  <section class="card">
+    <h2>画面描述 <span class="badge" id="desc-source">—</span></h2>
+    <div class="sub" id="desc-sub">reb_visualllm · type=visualllm · 每秒一条</div>
+    <div class="desc" id="desc-text"><span class="empty">还没有发送描述</span></div>
+    <div class="stats" id="desc-stats"></div>
+    <table id="desc-subjects"></table>
+    <details><summary>原始 JSON / 最近记录</summary><ul class="history" id="hist-visualllm"></ul><pre id="json-visualllm"></pre></details>
+  </section>
+
+  <section class="card wide">
+    <h2>人员坐标 <span class="badge" id="people-gaze">—</span></h2>
+    <div class="sub">reb_visualdata · type=vision.people · 每帧一条</div>
+    <div class="legend"><span><i style="background:var(--body)"></i>人体框</span><span><i style="background:var(--face)"></i>人脸框</span><span><i style="background:var(--target)"></i>注视目标</span></div>
+    <canvas id="people-canvas" width="1280" height="720"></canvas>
+    <div class="stats" id="people-stats" style="margin-top:8px"></div>
+    <table id="people-table"></table>
+    <details><summary>原始 JSON / 最近记录</summary><ul class="history" id="hist-people"></ul><pre id="json-people"></pre></details>
+  </section>
+
+  <section class="card">
+    <h2>注视目标人脸</h2>
+    <div class="sub">reb_visualdata · type=vision.perception kind=face（v1 兼容格式）</div>
+    <div class="stats" id="face-stats"></div>
+    <details open><summary>原始 JSON / 最近记录</summary><ul class="history" id="hist-face"></ul><pre id="json-face"></pre></details>
+  </section>
+
+  <section class="card">
+    <h2>单指手势</h2>
+    <div class="sub">reb_visualdata · type=vision.perception kind=gesture（v1 兼容格式）· 竖起食指或中指保持 0.4 秒触发 start/active</div>
+    <div class="stats" id="gesture-stats"></div>
+    <details open><summary>原始 JSON / 最近记录</summary><ul class="history" id="hist-gesture"></ul><pre id="json-gesture"></pre></details>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const KEYS = ["people", "face", "gesture", "visualllm"];
+const selected = {};          // key -> sent_at_ms picked in the history list (null = follow latest)
+let paused = false, latest = null, clockSkew = 0;
+
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") node.className = v; else if (k === "style") node.style.cssText = v; else node.setAttribute(k, v);
+  }
+  for (const child of children.flat()) node.append(child instanceof Node ? child : document.createTextNode(child ?? ""));
+  return node;
+}
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString("zh-CN", {hour12: false}) + "." + String(ms % 1000).padStart(3, "0");
+const age = (ms) => ms ? Math.max(0, (Date.now() - clockSkew - ms) / 1000).toFixed(1) + " 秒前" : "—";
+function rate(messages) {
+  if (!messages || messages.length < 2) return "—";
+  const span = (messages[messages.length - 1].sent_at_ms - messages[0].sent_at_ms) / 1000;
+  return span > 0 ? ((messages.length - 1) / span).toFixed(1) + " 条/秒" : "—";
+}
+function stat(label, value) { return el("span", {}, label + " ", el("b", {}, String(value))); }
+
+function allKeys(outbox) {
+  const found = {};
+  for (const channel of Object.values(outbox.channels || {})) {
+    for (const [key, info] of Object.entries(channel.keys || {})) found[key] = info;
+  }
+  return found;
+}
+function pick(key, info) {
+  const messages = (info && info.messages) || [];
+  const chosen = selected[key] ? messages.find((m) => m.sent_at_ms === selected[key]) : null;
+  return chosen || messages[messages.length - 1] || null;
+}
+
+function summary(key, payload) {
+  if (key === "people") return `${(payload.people || []).length} 人 · 注视 ${payload.gaze?.subject_id || "无"}`;
+  if (key === "face") return (payload.tracks || []).length ? `${payload.tracks[0].name || "陌生人"} ${payload.tracks[0].expression || ""}` : "无人脸";
+  if (key === "gesture") return payload.gesture?.state || "";
+  if (key === "visualllm") return `[${payload.source}] ${payload.description || ""}`.slice(0, 60);
+  return "";
+}
+function renderHistory(key, info, shown) {
+  const list = $("hist-" + key);
+  const messages = ((info && info.messages) || []).slice().reverse();
+  list.replaceChildren(...messages.map((m) => {
+    const item = el("li", {class: shown && m.sent_at_ms === shown.sent_at_ms ? "sel" : ""},
+                    el("span", {class: "t"}, fmtTime(m.sent_at_ms)), el("span", {}, summary(key, m.payload)));
+    item.onclick = () => { selected[key] = selected[key] === m.sent_at_ms ? null : m.sent_at_ms; render(); };
+    return item;
+  }));
+  $("json-" + key).textContent = shown ? JSON.stringify(shown.payload, null, 2) : "（还没有发送）";
+}
+
+function renderChannels(outbox, state) {
+  const rows = Object.entries(outbox.channels || {}).map(([name, c]) => el("div", {style: "margin-bottom:10px"},
+    el("div", {}, el("span", {class: "dot" + (c.connected ? " on" : "")}), " ", el("b", {}, name), " ",
+       el("span", {class: "badge" + (c.connected ? " ok" : "")}, c.connected ? "已连接" : "未连接")),
+    el("div", {class: "sub", style: "margin:2px 0"}, c.url || ""),
+    el("div", {class: "stats"}, stat("已发送", c.sent ?? 0), stat("待发送", c.pending ?? 0),
+       stat("过期丢弃", c.dropped_expired ?? 0), stat("最近发送", age(c.last_sent_at_ms))),
+    c.last_error ? el("div", {class: "error"}, "错误：" + c.last_error) : ""));
+  $("channels").replaceChildren(...rows);
+  const reg = state && state.registration;
+  $("registration").replaceChildren(reg ? el("div", {class: "banner"},
+    `人脸注册：${reg.name} · ${{capturing: `采集 ${reg.saved}/${reg.target_samples}`, indexing: "建索引…",
+      completed: "完成", failed: "失败 " + (reg.error || ""), cancelled: "已取消"}[reg.state] || reg.state}`) : "");
+}
+
+function renderDescription(info, state) {
+  const shown = pick("visualllm", info);
+  const p = shown && shown.payload;
+  const status = (state && state.description) || {};
+  $("desc-source").textContent = p ? (p.source === "vlm" ? "模型描述" : "感知模板") : "—";
+  $("desc-source").className = "badge" + (p && p.source === "vlm" ? " ok" : p ? " warn" : "");
+  $("desc-text").replaceChildren(p ? p.description : el("span", {class: "empty"}, "还没有发送描述"));
+  $("desc-stats").replaceChildren(stat("发送", age(shown && shown.sent_at_ms)), stat("frame_id", p ? p.frame_id : "—"),
+    stat("频率", rate(info && info.messages)), stat("模型耗时", status.last_inference_ms != null ? status.last_inference_ms + " ms" : "—"),
+    stat("失败", status.failures ?? 0), status.last_error ? el("span", {class: "error"}, "错误：" + status.last_error) : "");
+  const subjects = (p && p.facts && p.facts.subjects) || [];
+  $("desc-subjects").replaceChildren(...(subjects.length ? [el("tr", {}, ...["编号", "类型", "位置", "动作", "置信度"].map((h) => el("th", {}, h)))] : []),
+    ...subjects.map((s) => el("tr", {}, el("td", {}, s.id), el("td", {}, s.kind), el("td", {}, s.position || ""),
+                                       el("td", {}, s.action || ""), el("td", {}, s.confidence ?? ""))));
+  renderHistory("visualllm", info, shown);
+}
+
+function renderPeople(info) {
+  const shown = pick("people", info);
+  const p = shown && shown.payload;
+  const canvas = $("people-canvas"), ctx = canvas.getContext("2d");
+  const [w, h] = (p && p.frame_size) || [1280, 720];
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  ctx.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const color = (name) => css.getPropertyValue(name).trim();
+  ctx.lineWidth = Math.max(2, w / 400);
+  ctx.font = `${Math.max(16, w / 50)}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+  for (const person of (p && p.people) || []) {
+    const target = p.gaze && p.gaze.subject_id === person.subject_id;
+    const box = (b, c) => { if (b) { ctx.strokeStyle = c; ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1); } };
+    box(person.bbox, target ? color("--target") : color("--body"));
+    box(person.face_bbox, target ? color("--target") : color("--face"));
+    const anchor = person.bbox || person.face_bbox;
+    if (anchor) {
+      ctx.fillStyle = target ? color("--target") : color("--body");
+      ctx.fillText(`${person.subject_id} ${person.name || person.identity_state}`, anchor.x1 + 4, Math.max(20, anchor.y1 - 6));
+    }
+  }
+  const gaze = (p && p.gaze) || {};
+  const modes = {default: "默认看最大的脸", locked: "按 look_at 锁定"}, states = {tracking: "跟踪", idle: "无人脸", waiting: "目标暂不可见"};
+  $("people-gaze").textContent = p ? `注视：${modes[gaze.mode] || gaze.mode} · ${states[gaze.state] || gaze.state} ${gaze.subject_id || ""}` : "—";
+  $("people-stats").replaceChildren(stat("人数", p ? p.people.length : "—"), stat("frame_id", p ? p.frame_id : "—"),
+    stat("画面", `${w}×${h}`), stat("频率", rate(info && info.messages)), stat("发送", age(shown && shown.sent_at_ms)));
+  const people = (p && p.people) || [];
+  $("people-table").replaceChildren(...(people.length ? [el("tr", {}, ...["编号", "姓名", "身份状态", "人体框", "人脸框", "人脸占比"].map((t) => el("th", {}, t)))] : []),
+    ...people.map((x) => el("tr", {}, el("td", {}, x.subject_id), el("td", {}, x.name || "—"), el("td", {}, x.identity_state),
+      el("td", {}, x.bbox ? `${x.bbox.x1},${x.bbox.y1} – ${x.bbox.x2},${x.bbox.y2}` : "—"),
+      el("td", {}, x.face_bbox ? `${x.face_bbox.x1},${x.face_bbox.y1} – ${x.face_bbox.x2},${x.face_bbox.y2}` : "—"),
+      el("td", {}, x.face_area_ratio ?? "—"))));
+  renderHistory("people", info, shown);
+}
+
+function renderSimple(key, info) {
+  const shown = pick(key, info);
+  $(key + "-stats").replaceChildren(stat("最新", shown ? summary(key, shown.payload) || "—" : "还没有发送"),
+    stat("频率", rate(info && info.messages)), stat("发送", age(shown && shown.sent_at_ms)), stat("已发送", (info && info.sent) || 0));
+  renderHistory(key, info, shown);
+}
+
+let state = null;
+function render() {
+  if (!latest) return;
+  const keys = allKeys(latest);
+  $("meta").textContent = `机器人 ${latest.robot} · 摄像头 ${latest.camera_id}`;
+  $("updated").textContent = (paused ? "已暂停 · " : "") + "更新于 " + fmtTime(Date.now());
+  renderChannels(latest, state);
+  renderDescription(keys.visualllm, state);
+  renderPeople(keys.people);
+  renderSimple("face", keys.face);
+  renderSimple("gesture", keys.gesture);
+}
+
+async function poll() {
+  if (!paused) {
+    try {
+      const [outbox, current] = await Promise.all([
+        fetch("/api/vision/outbox", {cache: "no-store"}).then((r) => r.json()),
+        fetch("/api/vision/state", {cache: "no-store"}).then((r) => r.json()).catch(() => null)]);
+      latest = outbox; state = current;
+      clockSkew = Date.now() - (outbox.now_ms || Date.now());
+      render();
+    } catch (error) {
+      $("meta").textContent = "无法连接视觉服务：" + error;
+    }
+  }
+  setTimeout(poll, 500);
+}
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "继续" : "暂停"; render(); };
+poll();
+</script>
+</body>
+</html>

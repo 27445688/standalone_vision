@@ -21,7 +21,8 @@ class ApiTests(unittest.TestCase):
         self.health = {"ok": True, "ready": True}
         self.api = VisionApi(gaze=self.gaze, management=self.management, known_names=lambda: ["张三"],
                              gallery_people=lambda: [{"face_id": "7", "name": "张三"}],
-                             state=lambda: {"people": []}, health=lambda: dict(self.health))
+                             state=lambda: {"people": []}, health=lambda: dict(self.health),
+                             outbox=lambda: {"robot": "A", "channels": {}})
 
     def test_health_is_public_and_reflects_readiness(self) -> None:
         self.assertEqual(self.api.handle("GET", "/health")[0], 200)
@@ -31,6 +32,10 @@ class ApiTests(unittest.TestCase):
     def test_no_authentication_is_required(self) -> None:
         self.assertEqual(self.api.handle("GET", "/api/vision/state")[0], 200)
         self.assertEqual(self.api.handle("GET", "/api/face/people")[0], 200)
+
+    def test_outbox(self) -> None:
+        status, reply = self.api.handle("GET", "/api/vision/outbox")
+        self.assertEqual((status, reply["robot"]), (200, "A"))
 
     def test_look_at_and_release(self) -> None:
         self.gaze.update(people_frame([person(1, (0, 0, 300, 900), (100, 100, 160, 170), name="张三")]))
@@ -59,6 +64,9 @@ class ApiTests(unittest.TestCase):
         base = f"http://127.0.0.1:{self.api.port}"
         with urlopen(base + "/health", timeout=3) as response:
             self.assertEqual(json.loads(response.read())["ready"], True)
+        with urlopen(base + "/", timeout=3) as response:
+            self.assertIn("text/html", response.headers["Content-Type"])
+            self.assertIn("/api/vision/outbox", response.read().decode("utf-8"))
         request = Request(base + "/api/vision/look_at", data=b"not json", method="POST",
                           headers={"Content-Type": "application/json"})
         with self.assertRaises(HTTPError) as caught:

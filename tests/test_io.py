@@ -84,6 +84,33 @@ class RoomPublisherTests(unittest.TestCase):
         self.assertTrue(wait_until(lambda: len(server.received) == 2))
         self.assertEqual(server.received, [{"n": 2}, {"n": 3}])
 
+    def test_outbox_keeps_recent_sent_messages_per_key(self) -> None:
+        server = FakeServer()
+        publisher = self.make(server)
+        publisher.start()
+        for n in range(25):
+            publisher.publish("people", {"n": n})
+            self.assertTrue(wait_until(lambda: len(server.received) == n + 1))
+        publisher.publish("visualllm", {"description": "画面中有一人"})
+        self.assertTrue(wait_until(lambda: len(server.received) == 26))
+        outbox = publisher.outbox()
+        self.assertTrue(outbox["connected"])
+        people = outbox["keys"]["people"]
+        self.assertEqual(people["sent"], 25)
+        self.assertEqual([item["payload"]["n"] for item in people["messages"]], list(range(5, 25)))
+        self.assertEqual(outbox["keys"]["visualllm"]["messages"][-1]["payload"]["description"], "画面中有一人")
+
+    def test_publishing_does_not_cut_the_reconnect_backoff_short(self) -> None:
+        server = FakeServer(refuse=1000)
+        publisher = RoomPublisher("ws://test", connect=server.connect, min_backoff_s=0.3, max_backoff_s=0.3)
+        self.addCleanup(publisher.close)
+        publisher.start()
+        self.assertTrue(wait_until(lambda: server.connections >= 1))
+        for n in range(20):  # a camera keeps publishing while the Room is down
+            publisher.publish("people", {"n": n})
+            time.sleep(0.01)
+        self.assertLessEqual(server.connections, 2)
+
     def test_expired_messages_are_dropped(self) -> None:
         server = FakeServer()
         publisher = self.make(server)

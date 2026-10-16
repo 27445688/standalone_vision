@@ -2,7 +2,8 @@
 
 Routing is a pure ``handle(method, path, body)`` so it can be tested without
 sockets; ``start`` only wraps it in a threading HTTP server.  There is no
-authentication: the service is meant for a trusted LAN.
+authentication: the service is meant for a trusted LAN.  ``/`` serves a small
+viewer page that polls ``/api/vision/outbox`` and ``/api/vision/state``.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import logging
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any, Callable, Mapping
 from urllib.parse import unquote, urlsplit
 
@@ -21,6 +23,8 @@ from vision_service.gaze.controller import GazeController
 logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 16 * 1024
+VIEWER_PATHS = {"/", "/viewer"}
+VIEWER_FILE = Path(__file__).with_name("viewer.html")
 NOUNS = {"register_face": "registrations", "delete_face": "deletions", "cancel_register_face": "cancellations"}
 NOT_FOUND = {"register_face": "registration_not_found", "delete_face": "deletion_not_found",
              "cancel_register_face": "cancellation_not_found"}
@@ -29,13 +33,15 @@ NOT_FOUND = {"register_face": "registration_not_found", "delete_face": "deletion
 class VisionApi:
     def __init__(self, *, gaze: GazeController, management: FaceManagementService,
                  known_names: Callable[[], list[str]], gallery_people: Callable[[], list[dict[str, Any]]],
-                 state: Callable[[], dict[str, Any]], health: Callable[[], dict[str, Any]]) -> None:
+                 state: Callable[[], dict[str, Any]], health: Callable[[], dict[str, Any]],
+                 outbox: Callable[[], dict[str, Any]] = dict) -> None:
         self.gaze = gaze
         self.management = management
         self.known_names = known_names
         self.gallery_people = gallery_people
         self.state = state
         self.health = health
+        self.outbox = outbox
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -56,6 +62,8 @@ class VisionApi:
     def _get(self, path: str) -> tuple[int, dict[str, Any]]:
         if path == "/api/vision/state":
             return HTTPStatus.OK, {"ok": True, **self.state()}
+        if path == "/api/vision/outbox":
+            return HTTPStatus.OK, {"ok": True, **self.outbox()}
         if path == "/api/face/people":
             return HTTPStatus.OK, {"ok": True, "people": self.gallery_people()}
         for action, base in ACTION_PATHS.items():
@@ -104,6 +112,15 @@ class VisionApi:
                 self.wfile.write(data)
 
             def do_GET(self) -> None:  # noqa: N802
+                if urlsplit(self.path).path in VIEWER_PATHS:
+                    data = VIEWER_FILE.read_bytes()
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 self._reply(*api.handle("GET", self.path, None))
 
             def do_POST(self) -> None:  # noqa: N802

@@ -95,7 +95,9 @@ class VisionApp:
         self._stream_lost_sent = False
         self.processed += 1
         self.metrics.record(people.timings_ms)
-        if parts.preview is not None and not parts.preview.show(people, decision, parts.registration.display()):
+        if parts.preview is not None and not parts.preview.show(
+                people, decision, parts.registration.display(),
+                parts.gesture.overlay() if parts.gesture is not None else None, parts.description.status()):
             self.stop_requested = True
         self._log_metrics()
         return not self.stop_requested
@@ -221,6 +223,15 @@ class VisionApp:
             "metrics": self.metrics.snapshot(),
         }
 
+    def outbox(self) -> dict[str, Any]:
+        """Recently sent Room messages per channel, for the local viewer page."""
+        channels = {}
+        for channel, publisher in (("perception", self.parts.perception_out), ("description", self.parts.description_out)):
+            report = publisher.outbox() if callable(getattr(publisher, "outbox", None)) else {}
+            channels[self.deployment.channels[channel]] = {"url": self.deployment.room_url(channel), **report}
+        return {"robot": self.deployment.robot_id, "camera_id": self.camera_id,
+                "now_ms": int(time.time() * 1000), "channels": channels}
+
     def gallery_people(self) -> list[dict[str, Any]]:
         rows = []
         for person in self.parts.library.load_db().get("people", []):
@@ -327,7 +338,8 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
                        management_queue, registration, library, expression, gesture, preview)
     app = VisionApp(deployment, config, parts)
     parts.api = VisionApi(gaze=gaze, management=management, known_names=library.person_names,
-                          gallery_people=app.gallery_people, state=app.state, health=app.health)
+                          gallery_people=app.gallery_people, state=app.state, health=app.health,
+                          outbox=app.outbox)
     parts.api.start(deployment.http.host, deployment.robot.http_port)
     perception_out.start()
     description_out.start()

@@ -111,6 +111,12 @@ class AppTests(unittest.TestCase):
         self.assertEqual(perception.last("face")["tracks"], [])
         self.assertFalse(app.health()["ready"])
 
+    def test_outbox_lists_both_room_channels(self) -> None:
+        app, _perception, _ = self.make([frame(1)], {1: []})
+        channels = app.outbox()["channels"]
+        self.assertEqual(set(channels), {"reb_visualdata", "reb_visualllm"})
+        self.assertTrue(channels["reb_visualdata"]["url"].endswith("/roomv2/reb_visualdata"))
+
     def test_management_commands_reach_registration(self) -> None:
         app, _perception, _ = self.make([frame(1)], {1: []})
         status, _ = app.parts.management.enqueue({"face_id": "alice", "name": "Alice"})
