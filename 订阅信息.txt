@@ -8,8 +8,7 @@ Room（结果）：ws://192.168.1.47:8090/robot/roomv2/reb_visualdata
 Room（描述）：ws://192.168.1.47:8090/robot/roomv2/reb_visualllm
 LiveKit：ws://192.168.1.13:7880，room=robot-test，摄像头身份 camera-a
 LM Studio：http://192.168.1.47:1234/api/v1/chat，模型 minicpm-v-4.6@f16（调用时关闭思考）
-HTTP：http://<视觉主机>:8766（机器人 B 为 8767），除 /health 外需 Authorization: Bearer <令牌>
-令牌：环境变量 VISION_API_TOKEN，或 runtime_state/A/api.token
+HTTP：http://<视觉主机>:8766（机器人 B 为 8767），无鉴权，直接调用
 视觉服务不再订阅 reb_main，不解析 ASR，也不接收 vision.command。
 
 二、reb_visualdata
@@ -33,4 +32,4 @@ GET  /api/face/people           人脸库人员
 POST /api/face/register         {"name":"张三"}，然后 GET /api/face/register/{face_id} 查进度
 POST /api/face/delete           {"face_id":"…"}
 POST /api/face/cancel           {"face_id":"…"}
-GET  /health                    免鉴权，200 就绪 / 503 未就绪
+GET  /health                    200 就绪 / 503 未就绪

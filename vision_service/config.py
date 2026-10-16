@@ -146,8 +146,6 @@ class LMStudioConfig:
 @dataclass(frozen=True)
 class HttpConfig:
     host: str = "0.0.0.0"
-    require_auth: bool = True
-    token_env: str = "VISION_API_TOKEN"
 
 
 @dataclass(frozen=True)

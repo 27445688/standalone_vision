@@ -32,9 +32,7 @@
     "api_token_env": "LM_STUDIO_API_TOKEN"
   },
   "http": {
-    "host": "0.0.0.0",
-    "require_auth": true,
-    "token_env": "VISION_API_TOKEN"
+    "host": "0.0.0.0"
   },
   "camera": {
     "device_index": 0,

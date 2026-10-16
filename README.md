@@ -67,7 +67,7 @@ scripts\check_windows.bat
 | --- | --- |
 | → `reb_visualdata` | `vision.people`（全员，每帧）；`vision.perception kind=face`（注视目标，v1 格式）；`vision.perception kind=gesture`（单指手势，v1 格式） |
 | → `reb_visualllm` | `visualllm` v2：`description` + `facts`（每 1 秒一条，大脑接收 10 秒后自动失效） |
-| HTTP（Bearer） | `POST /api/vision/look_at`、`POST /api/vision/release_gaze`、`GET /api/vision/state`、`GET /api/face/people`、人脸注册/删除/取消；`GET /health` 免鉴权 |
+| HTTP（无鉴权） | `POST /api/vision/look_at`、`POST /api/vision/release_gaze`、`GET /api/vision/state`、`GET /api/face/people`、人脸注册/删除/取消、`GET /health` |
 
 字段与示例见[接口说明](docs/接口说明.md)。
 
@@ -82,7 +82,7 @@ scripts\check_windows.bat
 | 描述 | 并入主进程，与人员同帧绑定；关闭思考后单次约 0.35 秒；LM Studio 不可用时仍发送感知事实 |
 | 删除的能力 | 开放词汇找物（YOLOE）、指向/手持引用、运动抢占、任务优先级系统、旧 Attention |
 | 房间 | 默认 `roomv2`（机器人 A），与大脑一致；v1 发往的是 `room` |
-| API 令牌 | 改为 `runtime_state/<机器人>/api.token`，或环境变量 `VISION_API_TOKEN` |
+| HTTP 鉴权 | 取消令牌，局域网内直接调用 |
 
 ## 开发与测试
 

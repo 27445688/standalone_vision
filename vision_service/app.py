@@ -239,7 +239,7 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
     """Create real components. Model loading happens here, before any network output."""
     import cv2
 
-    from vision_service.api.http_server import VisionApi, load_or_create_token
+    from vision_service.api.http_server import VisionApi
     from vision_service.description.vlm_client import LMStudioClient
     from vision_service.gallery.library import FaceLibrary
     from vision_service.io.frame_source import LiveKitFrameSource, OpenCVFrameSource
@@ -317,11 +317,9 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
     parts = Components(frames, pipeline, gaze, perception_out, description_out, description, management,
                        management_queue, registration, library, expression, gesture, preview)
     app = VisionApp(deployment, config, parts)
-    http = deployment.http
-    token = load_or_create_token(deployment.secret(http.token_env), state_dir / "api.token") if http.require_auth else None
     parts.api = VisionApi(gaze=gaze, management=management, known_names=library.person_names,
-                          gallery_people=app.gallery_people, state=app.state, health=app.health, token=token)
-    parts.api.start(http.host, deployment.robot.http_port)
+                          gallery_people=app.gallery_people, state=app.state, health=app.health)
+    parts.api.start(deployment.http.host, deployment.robot.http_port)
     perception_out.start()
     description_out.start()
     return app

@@ -1,20 +1,17 @@
 """HTTP interface used by the brain and operators.
 
-Routing is a pure ``handle(method, path, body, authorization)`` so it can be
-tested without sockets; ``start`` only wraps it in a threading HTTP server.
-Every route except ``/health`` requires ``Authorization: Bearer <token>``.
+Routing is a pure ``handle(method, path, body)`` so it can be tested without
+sockets; ``start`` only wraps it in a threading HTTP server.  There is no
+authentication: the service is meant for a trusted LAN.
 """
 
 from __future__ import annotations
 
-import hmac
 import json
 import logging
-import secrets
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from typing import Any, Callable, Mapping
 from urllib.parse import unquote, urlsplit
 
@@ -29,52 +26,25 @@ NOT_FOUND = {"register_face": "registration_not_found", "delete_face": "deletion
              "cancel_register_face": "cancellation_not_found"}
 
 
-def load_or_create_token(env_value: str, token_file: Path) -> str:
-    """Use the environment token, else a persistent random token file."""
-    token = env_value.strip()
-    if not token:
-        token_file.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            with token_file.open("x", encoding="utf-8") as handle:
-                handle.write(secrets.token_urlsafe(32) + "\n")
-        except FileExistsError:
-            pass
-        token = token_file.read_text(encoding="utf-8").strip()
-    if len(token) < 24:
-        raise ValueError("API token must contain at least 24 characters")
-    return token
-
-
 class VisionApi:
     def __init__(self, *, gaze: GazeController, management: FaceManagementService,
                  known_names: Callable[[], list[str]], gallery_people: Callable[[], list[dict[str, Any]]],
-                 state: Callable[[], dict[str, Any]], health: Callable[[], dict[str, Any]],
-                 token: str | None) -> None:
+                 state: Callable[[], dict[str, Any]], health: Callable[[], dict[str, Any]]) -> None:
         self.gaze = gaze
         self.management = management
         self.known_names = known_names
         self.gallery_people = gallery_people
         self.state = state
         self.health = health
-        self.token = token
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
     # -------------------------------------------------------------- routing
-    def _authorized(self, authorization: str) -> bool:
-        if self.token is None:
-            return True
-        scheme, _, value = (authorization or "").partition(" ")
-        return scheme.lower() == "bearer" and hmac.compare_digest(value.encode(), self.token.encode())
-
-    def handle(self, method: str, raw_path: str, body: Any = None,
-               authorization: str = "") -> tuple[int, dict[str, Any]]:
+    def handle(self, method: str, raw_path: str, body: Any = None) -> tuple[int, dict[str, Any]]:
         path = urlsplit(raw_path).path.rstrip("/") or "/"
         if method == "GET" and path == "/health":
             report = self.health()
             return (HTTPStatus.OK if report.get("ready") else HTTPStatus.SERVICE_UNAVAILABLE), report
-        if not self._authorized(authorization):
-            return HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "unauthorized"}
         if method == "GET":
             return self._get(path)
         if method == "POST":
@@ -134,7 +104,7 @@ class VisionApi:
                 self.wfile.write(data)
 
             def do_GET(self) -> None:  # noqa: N802
-                self._reply(*api.handle("GET", self.path, None, self.headers.get("Authorization", "")))
+                self._reply(*api.handle("GET", self.path, None))
 
             def do_POST(self) -> None:  # noqa: N802
                 try:
@@ -149,7 +119,7 @@ class VisionApi:
                 except (UnicodeDecodeError, json.JSONDecodeError):
                     self._reply(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_json"})
                     return
-                self._reply(*api.handle("POST", self.path, body, self.headers.get("Authorization", "")))
+                self._reply(*api.handle("POST", self.path, body))
 
             def log_message(self, format: str, *args: Any) -> None:
                 logger.info("http %s %s", self.client_address[0], format % args)

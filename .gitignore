@@ -4,7 +4,7 @@
 __pycache__/
 *.pyc
 
-# 运行期数据（日志、状态库、令牌）
+# 运行期数据（日志、状态库）
 runtime_state/
 deployment/mediamtx.exe
 
