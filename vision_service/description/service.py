@@ -2,9 +2,11 @@
 
 Every ``interval_ms`` one perception snapshot (frame + people from that same
 frame) goes to the VLM: one whole-scene call plus one crop per person, run
-concurrently.  The answer is assembled into a ``visualllm`` v2 message whose
-people, ids and positions all come from that snapshot, so binding never
-depends on the model recognising anyone.
+concurrently.  The scene call asks for what the robot would say it sees, in
+the first person, with recognised people named (see ``prompting``).  The answer
+is assembled into a ``visualllm`` v2 message whose people, ids and positions
+all come from that snapshot, so binding never depends on the model
+recognising anyone.
 
 Publishing runs on its own cadence: the freshest VLM snapshot if it is recent
 enough, otherwise a perception-only snapshot with a template sentence, so the
@@ -22,8 +24,9 @@ from typing import Any, Callable
 
 from vision_service.config import DescriptionConfig
 from vision_service.description.facts import build_facts, ordered_people, template_description
+from vision_service.description.prompting import clean_spoken, person_region, scene_request
 from vision_service.outputs.messages import person_payload
-from vision_service.types import Box, PeopleFrame, Person
+from vision_service.types import PeopleFrame, Person
 
 logger = logging.getLogger(__name__)
 
@@ -39,13 +42,8 @@ class _Result:
 def person_crop(snapshot: PeopleFrame, person: Person) -> Any | None:
     image = snapshot.frame.image
     height, width = image.shape[:2]
-    if person.body is not None:
-        box = person.body.clipped(width, height)
-    elif person.face is not None:  # no body box: take the head and shoulders around the face
-        face = person.face.box
-        box = Box(face.x1 - face.width, face.y1 - face.height * 0.5,
-                  face.x2 + face.width, face.y2 + face.height * 3).clipped(width, height)
-    else:
+    box = person_region(person, width, height)
+    if box is None:
         return None
     crop = image[int(box.y1):int(box.y2), int(box.x1):int(box.x2)]
     return crop if crop.size and min(crop.shape[:2]) >= 32 else None
@@ -101,7 +99,8 @@ class DescriptionService:
                 message = self._message(result.snapshot, result.description, result.actions, "vlm")
             else:
                 people = self._latest_people
-                message = self._message(people, template_description(people), {}, "perception")
+                message = self._message(people, template_description(people, mention_names=self.config.mention_names),
+                                        {}, "perception")
         self.publish(message)
         return message
 
@@ -128,8 +127,9 @@ class DescriptionService:
         started = time.perf_counter()
         try:
             people = ordered_people(snapshot.people)[: self.config.max_people]
-            scene = self._executor.submit(self.client.ask, self.config.scene_prompt, snapshot.frame.image,
-                                          max_edge=self.config.image_max_edge,
+            prompt, image = scene_request(snapshot, people, self.config)
+            scene = self._executor.submit(self.client.ask, prompt, image,
+                                          max_edge=self.config.image_max_edge, max_tokens=160,
                                           max_chars=self.config.max_description_chars)
             crops = {}
             for person in people:
@@ -138,7 +138,7 @@ class DescriptionService:
                     crops[person.subject_id] = self._executor.submit(
                         self.client.ask, self.config.person_prompt, crop,
                         max_edge=self.config.crop_max_edge, max_tokens=48, max_chars=24)
-            description, _stats = scene.result(timeout=self.config.request_timeout_s)
+            description = clean_spoken(scene.result(timeout=self.config.request_timeout_s)[0])
             actions = {}
             for subject_id, future in crops.items():
                 try:

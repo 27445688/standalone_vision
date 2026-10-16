@@ -292,7 +292,9 @@ class DescriptionConfig:
     request_timeout_s: float = 8.0
     max_description_chars: int = 240
     include_identity: bool = False
-    scene_prompt: str = "只用一句简洁中文客观描述画面中的人、物体和主要动作。"
+    mention_names: bool = True  # say recognised people's names in the spoken description
+    scene_prompt: str = '你是服务机器人，这张图是你的眼睛此刻看到的画面，图中用黄色框和数字标出了人：{people}。请以“我看到”开头，用第一人称、自然的口语陈述句，不超过80个字，说出你看到了什么：按从左到右的顺序，每个人都要说出他在哪边、穿着什么、正在做什么，提到人时直接用上面的称呼（不认识的人说“一位朋友”，有好几位就说“另一位朋友”），最后用半句话带一下周围环境。只陈述看到的内容，不要提问、不要打招呼；不要提框、编号、图片或摄像头；不要猜年龄、情绪和意图，看不清的不说。'
+    empty_scene_prompt: str = '你是服务机器人，这张图是你的眼睛此刻看到的画面，现在没有人。请以“我看到”开头，用第一人称口语陈述句，一句话、不超过40个字，说出你看到的环境和主要物品。不要提问，不要提图片或摄像头，看不清的不说。'
     person_prompt: str = "用不超过15个字描述这个人正在做的动作。"
 
 

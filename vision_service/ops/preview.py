@@ -150,7 +150,8 @@ class Preview:
                 labels.append((label, (points[0][0] + 8, min(height - 8, points[0][1] + size + 8)), HAND))
 
     def render(self, people: PeopleFrame, gaze: GazeDecision, registration: dict[str, Any] | None = None,
-               gesture: dict[str, Any] | None = None, description: dict[str, Any] | None = None) -> Any:
+               gesture: dict[str, Any] | None = None, description: dict[str, Any] | None = None,
+               expressions: dict[str, str] | None = None) -> Any:
         cv2 = self.cv2
         image = people.frame.image.copy()
         height, width = image.shape[:2]
@@ -174,7 +175,9 @@ class Preview:
             if anchor is not None:
                 origin = anchor.to_int()
                 above = origin["y1"] - 8
-                labels.append((f"{person.subject_id} {person.name or person.identity_state}",
+                expression = (expressions or {}).get(person.subject_id)
+                labels.append((f"{person.subject_id} {person.name or person.identity_state}"
+                               + (f" · {expression}" if expression else ""),
                                (origin["x1"] + 4, above if above >= size + 4 else origin["y1"] + size + 6), colour))
         self._hands(image, gesture, labels, size)
         # Status block at the bottom-left (person labels sit at the top of their boxes): gaze, gesture,
@@ -197,9 +200,10 @@ class Preview:
         return image
 
     def show(self, people: PeopleFrame, gaze: GazeDecision, registration: dict[str, Any] | None = None,
-             gesture: dict[str, Any] | None = None, description: dict[str, Any] | None = None) -> bool:
+             gesture: dict[str, Any] | None = None, description: dict[str, Any] | None = None,
+             expressions: dict[str, str] | None = None) -> bool:
         """Draw and show one frame; returns False when the user pressed q/Esc."""
-        self.cv2.imshow(self.title, self.render(people, gaze, registration, gesture, description))
+        self.cv2.imshow(self.title, self.render(people, gaze, registration, gesture, description, expressions))
         return (self.cv2.waitKey(1) & 0xFF) not in (ord("q"), ord("Q"), 27)
 
     def close(self) -> None:

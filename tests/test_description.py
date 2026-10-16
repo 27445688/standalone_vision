@@ -75,6 +75,17 @@ class DescriptionServiceTests(unittest.TestCase):
         self.assertEqual([p["subject_id"] for p in message["people"]], ["person_3", "person_7"])
         self.assertEqual(client.prompts.count("PERSON"), 2)
 
+    def test_scene_prompt_names_recognised_people_on_a_numbered_image(self) -> None:
+        clock = Clock()
+        client = FakeClient()
+        service = self.make(client, clock, scene_prompt="看到的人：{people}")
+        frame = people_frame([person(3, (100, 100, 500, 1000), (200, 150, 300, 280), name="张三"),
+                              person(7, (1500, 300, 1700, 700))], timestamp_ms=clock.now)
+        service.offer(frame)
+        wait_idle(service)
+        scene = next(prompt for prompt in client.prompts if prompt.startswith("看到的人"))
+        self.assertEqual(scene, "看到的人：1号（左边，离我比较近）是张三；2号（右边）是一位朋友")
+
     def test_vlm_failure_falls_back_to_perception_facts(self) -> None:
         clock = Clock()
         service = self.make(FakeClient(fail=True), clock)
@@ -82,7 +93,7 @@ class DescriptionServiceTests(unittest.TestCase):
         wait_idle(service)
         message = service.tick()
         self.assertEqual(message["source"], "perception")
-        self.assertEqual(message["description"], "画面中有1人。")
+        self.assertEqual(message["description"], "我看到1个人。")
         self.assertEqual(service.status()["failures"], 1)
 
     def test_stale_vlm_result_is_not_republished(self) -> None:

@@ -150,14 +150,21 @@ def fit_budget(facts: dict[str, Any], *, allow_identity: bool = False) -> dict[s
     return facts
 
 
-def template_description(snapshot: PeopleFrame) -> str:
-    """A factual sentence built from perception only, used when the VLM is unavailable."""
-    count = len(snapshot.people)
+def template_description(snapshot: PeopleFrame, *, mention_names: bool = True) -> str:
+    """A first-person sentence built from perception only, used when the VLM is unavailable."""
+    names = [person.name for person in ordered_people(snapshot.people)
+             if mention_names and person.identity_state == "identified" and person.name][:4]
+    others = len(snapshot.people) - len(names)
     labels: list[str] = []
     for item in sorted(snapshot.objects, key=lambda obj: obj.confidence, reverse=True):
         label = CHINESE_LABELS.get(item.label, item.label)
         if label not in labels:
             labels.append(label)
-    head = f"画面中有{count}人" if count else "画面中没有人"
-    tail = f"，可见{'、'.join(labels[:4])}" if labels else ""
+    if names:
+        head = "我看到" + "、".join(names) + (f"，还有另外{others}个人" if others else "")
+    elif others:
+        head = f"我看到{others}个人"
+    else:
+        head = "我现在没看到人"
+    tail = (f"，旁边能看到{'、'.join(labels[:4])}" if snapshot.people else f"，能看到{'、'.join(labels[:4])}") if labels else ""
     return head + tail + "。"

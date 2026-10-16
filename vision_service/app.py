@@ -64,6 +64,7 @@ class VisionApp:
         self.processed = 0
         self.stop_requested = False
         self.last_error: str | None = None
+        self._last_expression: dict[str, str] = {}  # gaze target -> expression, for the preview
 
     # ---------------------------------------------------------- main loop
     def step(self) -> bool:
@@ -97,7 +98,8 @@ class VisionApp:
         self.metrics.record(people.timings_ms)
         if parts.preview is not None and not parts.preview.show(
                 people, decision, parts.registration.display(),
-                parts.gesture.overlay() if parts.gesture is not None else None, parts.description.status()):
+                parts.gesture.overlay() if parts.gesture is not None else None, parts.description.status(),
+                self._last_expression):
             self.stop_requested = True
         self._log_metrics()
         return not self.stop_requested
@@ -136,6 +138,7 @@ class VisionApp:
                                      expires_at_ms=expires)
         if self.config.output.legacy_face:
             expression = self._expression(people, decision)
+            self._last_expression = {decision.subject_id: expression} if decision.subject_id and expression else {}
             face = legacy_face(decision.person, frame.width, frame.height, expression)
             parts.perception_out.publish("face", face, expires_at_ms=expires if face["tracks"] else None)
         if parts.gesture is not None and people.analysis_image is not None:

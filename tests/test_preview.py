@@ -47,6 +47,12 @@ class PreviewTests(unittest.TestCase):
         self.assertGreater(int(np.count_nonzero(full[600:] != plain[600:])), 0, "the description must be drawn")
         self.assertGreater(int(np.count_nonzero(full != plain)), int(np.count_nonzero(plain)) // 10)
 
+    def test_gaze_target_label_shows_its_expression(self) -> None:
+        preview = Preview(cv2, 1280)
+        plain = preview.render(self.frame, self.gaze)
+        happy = preview.render(self.frame, self.gaze, expressions={"person_1": "高兴"})
+        self.assertGreater(int(np.count_nonzero(happy[:120] != plain[:120])), 0)
+
     def test_long_description_wraps_to_the_frame_width(self) -> None:
         painter = TextPainter(cv2)
         lines = painter.wrap("描述" * 200, 600, 24)
