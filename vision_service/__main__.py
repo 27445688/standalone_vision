@@ -92,8 +92,8 @@ def main(argv: list[str] | None = None) -> int:
     if not port_available(deployment.http.host, port):
         logging.getLogger("config").error(
             "HTTP port %s is already in use, most likely by another vision service (start_stream / "
-            "start_camera_dev / supervised). Stop it first; on Windows: netstat -ano | findstr :%s, "
-            "then taskkill /PID <pid> /F", port, port)
+            "start_camera_dev / supervised). Stop it first: scripts\\stop_windows.bat "
+            "(or: netstat -ano | findstr :%s, then taskkill /PID <pid> /F)", port, port)
         return 3
     if args.check:
         return check(deployment, config)
