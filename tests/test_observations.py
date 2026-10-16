@@ -9,7 +9,7 @@ from vision_service.description.observations import (build_observations, compose
 from vision_service.types import Box, Detection
 
 PERSON_KEYS = {"subject_id", "label", "name", "known", "identity_state", "identity_confidence", "position",
-               "action", "holding", "expression", "is_gaze_target"}
+               "action", "action_detail", "holding", "expression", "is_gaze_target"}
 TOP_KEYS = {"version", "people_count", "looking_at", "people", "environment", "objects", "changes"}
 
 

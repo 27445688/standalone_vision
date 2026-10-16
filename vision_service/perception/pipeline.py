@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import time
+from collections import defaultdict
 from typing import Any
 
 from vision_service.config import VisionConfig
@@ -12,6 +14,54 @@ from vision_service.perception.fusion import FusionClock, PersonFaceFusion
 from vision_service.types import Box, Detection, FaceInfo, Frame, PeopleFrame, Person
 
 logger = logging.getLogger(__name__)
+
+
+FACE_IN_BODY_OVERLAP = 0.6  # share of a face box that must lie inside the body box
+FACE_IN_BODY_UPPER = 0.6    # the face centre must sit in the top part of the body box
+
+
+def host_body(face: Box, bodies: list[Person]) -> Person | None:
+    """The face-less body this face belongs to, if one clearly contains it.
+
+    Fusion leaves a face unlinked when two body boxes overlap and it cannot tell
+    whose face it is; reporting the face and the body as two people then turns
+    one person into two.  Only bodies without a face are candidates; the one whose
+    centre line is closest to the face wins.
+    """
+    best, best_offset = None, None
+    cx, cy = face.center
+    for person in bodies:
+        body = person.body
+        if body is None or face.area <= 0 or face.intersection(body) / face.area < FACE_IN_BODY_OVERLAP:
+            continue
+        if not body.y1 - 0.1 * body.height <= cy <= body.y1 + FACE_IN_BODY_UPPER * body.height:
+            continue
+        offset = abs(cx - body.center[0]) / max(1.0, body.width)
+        if best_offset is None or offset < best_offset:
+            best, best_offset = person, offset
+    return best
+
+
+def unique_names(people: list[Person]) -> list[Person]:
+    """One name per frame: when several people carry the same name, only the best match keeps it.
+
+    The others become ``pending``; the vote on their own face decides later.
+    """
+    holders: dict[str, list[int]] = defaultdict(list)
+    for index, person in enumerate(people):
+        if person.name:
+            holders[person.name].append(index)
+    result = list(people)
+    for indices in holders.values():
+        if len(indices) < 2:
+            continue
+        keep = max(indices, key=lambda index: (people[index].identity_confidence or -1.0,
+                                               people[index].face.box.area if people[index].face else 0.0))
+        for index in indices:
+            if index != keep:
+                result[index] = dataclasses.replace(people[index], name=None, identity_state="pending",
+                                                    identity_confidence=None)
+    return result
 
 
 def fit_size(width: int, height: int, max_width: int, max_height: int) -> tuple[int, int]:
@@ -97,9 +147,16 @@ class PerceptionPipeline:
             if track_id in linked_faces:
                 continue
             name, state, confidence = self._identity(track)
+            host = host_body(Box.from_xyxy(track.bbox), [person for person in result if person.face is None])
+            if host is not None:  # the body this face sits on: one person, not two
+                if state != "identified" and host.name:
+                    name, state, confidence = host.name, "identified", host.identity_confidence
+                result[result.index(host)] = dataclasses.replace(
+                    host, face=self._face_info(track), name=name, identity_state=state, identity_confidence=confidence)
+                continue
             result.append(Person(f"face_{track_id}", None, None, self._face_info(track),
                                  float(track.detection_confidence), name, state, confidence))
-        return result
+        return unique_names(result)
 
     def _identity(self, track: Any) -> tuple[str | None, str, float | None]:
         return identity_of(track, self.face_stage.min_votes if self.face_stage else 4)

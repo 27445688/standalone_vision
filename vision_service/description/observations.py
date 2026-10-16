@@ -11,7 +11,9 @@ into speech.  The contract is built for stable parsing:
   left) plus the normalised box, with a ready-made Chinese phrase;
 * what a person does and holds comes from a crop of that person only, and
   negative or unsure answers ("没拿东西", "看不清") are dropped, so a missing
-  value means "nothing worth saying", never "nothing there".
+  value means "nothing worth saying", never "nothing there";
+* ``action`` is a label from a fixed vocabulary, smoothed across rounds (see
+  ``actions``); the model's own wording is kept in ``action_detail``.
 
 ``description`` is assembled from the same fields: one sentence per person,
 led by that person's label (name, else "一位朋友"/"另一位朋友").
@@ -123,7 +125,7 @@ def _objects(snapshot: PeopleFrame, people: list[Person], labels: dict[str, tupl
 
 
 def build_observations(snapshot: PeopleFrame, people: list[Person], *,
-                       answers: dict[str, tuple[str | None, str | None]] | None = None,
+                       answers: dict[str, tuple[str | None, ...]] | None = None,
                        environment: str | None = None, looking_at: str | None = None,
                        expressions: dict[str, str] | None = None, previous: dict[str, str] | None = None,
                        mention_names: bool = True, object_names: dict[str, str] | None = None,
@@ -136,7 +138,7 @@ def build_observations(snapshot: PeopleFrame, people: list[Person], *,
     for person in people:
         label, name = labels[person.subject_id]
         box = person_region(person, width, height)
-        action, holding = answers.get(person.subject_id, (None, None))
+        action, holding, detail = (tuple(answers.get(person.subject_id, ())) + (None, None, None))[:3]
         rows.append({
             "subject_id": person.subject_id,
             "label": label,
@@ -146,6 +148,7 @@ def build_observations(snapshot: PeopleFrame, people: list[Person], *,
             "identity_confidence": None if person.identity_confidence is None else round(person.identity_confidence, 4),
             "position": position_of(box, width, height) if box is not None else None,
             "action": action,
+            "action_detail": detail,
             "holding": holding,
             "expression": expressions.get(person.subject_id),
             "is_gaze_target": person.subject_id == looking_at,

@@ -12,7 +12,7 @@ from vision_service.config import AnalysisConfig, FaceConfig, VisionConfig
 from vision_service.gallery.library import FaceLibrary, write_image
 from vision_service.perception.face_stage import FaceStage
 from vision_service.perception.fusion import PersonFaceFusion
-from vision_service.perception.pipeline import PerceptionPipeline, fit_size
+from vision_service.perception.pipeline import PerceptionPipeline, fit_size, host_body, unique_names
 from vision_service.types import Box, Detection, Frame
 
 ALICE = np.array([1.0, 0.0], np.float32)
@@ -63,17 +63,35 @@ def library_with_alice(directory: str) -> FaceLibrary:
 
 
 class PipelineTests(unittest.TestCase):
-    def make(self, directory, people, *, full_faces=(), crop_embedding=ALICE, interval_ms=1000):
+    def make(self, directory, people, *, full_faces=(), crop_embedding=ALICE, interval_ms=1000, fusion=None):
         config = VisionConfig(analysis=AnalysisConfig(max_width=640, max_height=360), face=FaceConfig(full_scan_interval_ms=interval_ms,
                                               recognition={"similarity_threshold": 0.5, "min_margin": 0.0,
                                                            "vote_window": 4, "min_votes": 2}))
         backend = FakeFaceBackend((360, 640), full_faces, crop_embedding)
         stage = FaceStage(config.face, backend, library_with_alice(directory))
-        pipeline = PerceptionPipeline(config, FakeDetector(people), stage, PersonFaceFusion(), cv2)
+        pipeline = PerceptionPipeline(config, FakeDetector(people), stage, fusion or PersonFaceFusion(), cv2)
         return pipeline, backend
 
     def frame(self, frame_id, timestamp_ms):
         return Frame(frame_id, timestamp_ms, np.zeros((720, 1280, 3), np.uint8))
+
+    def test_host_body_needs_the_face_in_the_upper_part_of_a_faceless_body(self) -> None:
+        from tests.helpers import person as make_person
+        left = make_person(1, (0, 0, 400, 1000))
+        right = make_person(2, (300, 0, 700, 1000))
+        self.assertIs(host_body(Box(320, 50, 380, 130), [left, right]), left)    # closer to left's centre line
+        self.assertIs(host_body(Box(560, 50, 620, 130), [left, right]), right)
+        self.assertIsNone(host_body(Box(150, 800, 210, 880), [left, right]))    # at the feet: not this body's face
+        self.assertIsNone(host_body(Box(900, 50, 960, 130), [left, right]))     # outside every body
+
+    def test_one_name_per_frame(self) -> None:
+        from tests.helpers import person as make_person
+        a = make_person(1, (0, 0, 400, 1000), (100, 50, 200, 170), name="张三")
+        b = make_person(2, (600, 0, 900, 1000), (650, 50, 750, 170), name="张三")
+        a.identity_confidence, b.identity_confidence = 0.52, 0.71
+        kept = unique_names([a, b])
+        self.assertEqual([(p.name, p.identity_state) for p in kept], [(None, "pending"), ("张三", "identified")])
+        self.assertEqual(unique_names([a]), [a])
 
     def test_fit_size(self) -> None:
         self.assertEqual(fit_size(1920, 1080, 1280, 720), (1280, 720))
@@ -93,6 +111,18 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(states[-1], "identified")
             self.assertIsNotNone(person.face)
             self.assertTrue(person.body.x1 <= person.face.box.x1 and person.face.box.x2 <= person.body.x2)
+
+    def test_a_face_fusion_could_not_place_still_joins_its_body(self) -> None:
+        # minimum_score above 1: fusion never links, as when two body boxes overlap and it gives up
+        with tempfile.TemporaryDirectory() as directory:
+            pipeline, _backend = self.make(directory, [(1, (100, 50, 400, 340))],
+                                           fusion=PersonFaceFusion(minimum_score=1.5))
+            for index in range(4):
+                result = pipeline.process(self.frame(index, 1000 + index * 50))
+            (person,) = result.people  # one person, not a body-only and a face-only entry
+            self.assertEqual(person.subject_id, "person_1")
+            self.assertIsNotNone(person.face)
+            self.assertEqual((person.name, person.identity_state), ("Alice", "identified"))
 
     def test_stranger_becomes_unknown_and_lone_faces_are_reported(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

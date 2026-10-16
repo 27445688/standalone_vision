@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from vision_service.config import DescriptionConfig
+from vision_service.description.actions import LabelSmoother, canonical_action, holding_key
 from vision_service.description.facts import CHINESE_LABELS, build_facts, ordered_people
 from vision_service.description.observations import (build_observations, compose_description, keep_positive,
                                                      parse_person_answer, person_region)
@@ -36,7 +37,7 @@ logger = logging.getLogger(__name__)
 @dataclass(slots=True)
 class _Result:
     snapshot: PeopleFrame
-    answers: dict[str, tuple[str | None, str | None]]  # subject_id -> (action, holding)
+    answers: dict[str, tuple[str | None, str | None, str | None]]  # subject_id -> (action, holding, detail)
     environment: str | None
     context: dict[str, Any]  # same-frame extras: looking_at, expressions
     inference_ms: float
@@ -71,6 +72,9 @@ class DescriptionService:
         self._published_people: set[str] | None = None
         self._published_labels: dict[str, str] | None = None
         self._last_description: str | None = None
+        # Smoothed across VLM rounds (worker thread only): a new label needs two rounds in a row.
+        self._actions = LabelSmoother(confirm=2, hold_ms=10_000)
+        self._holdings = LabelSmoother(confirm=2, hold_ms=3_000, key=holding_key)
         self._executor = ThreadPoolExecutor(max_workers=1 + max(1, config.max_people),
                                             thread_name_prefix="vlm") if self.client else None
         self._coordinator = ThreadPoolExecutor(max_workers=1, thread_name_prefix="describe") if self.client else None
@@ -111,7 +115,7 @@ class DescriptionService:
         self.publish(message)
         return message
 
-    def _message(self, snapshot: PeopleFrame, answers: dict[str, tuple[str | None, str | None]],
+    def _message(self, snapshot: PeopleFrame, answers: dict[str, tuple[str | None, str | None, str | None]],
                  environment: str | None, context: dict[str, Any], source: str) -> dict[str, Any]:
         people = ordered_people(snapshot.people)[: self.config.max_people]
         observations = build_observations(snapshot, people, answers=answers, environment=environment,
@@ -157,12 +161,13 @@ class DescriptionService:
                         self.client.ask, self.config.person_prompt, crop,
                         max_edge=self.config.crop_max_edge, max_tokens=60, max_chars=60)
             environment = keep_positive(scene.result(timeout=self.config.request_timeout_s)[0]) or None
-            answers = {}
+            raw = {}
             for subject_id, future in crops.items():
                 try:
-                    answers[subject_id] = parse_person_answer(future.result(timeout=self.config.request_timeout_s)[0])
+                    raw[subject_id] = parse_person_answer(future.result(timeout=self.config.request_timeout_s)[0])
                 except Exception as exc:  # one failed crop must not drop the scene
                     logger.debug("person crop failed for %s: %s", subject_id, exc)
+            answers = self._smooth(people, raw, snapshot.frame.timestamp_ms)
             elapsed = (time.perf_counter() - started) * 1000
             with self._lock:
                 self._latest_result = _Result(snapshot, answers, environment, context, elapsed)
@@ -177,6 +182,24 @@ class DescriptionService:
         finally:
             with self._lock:
                 self._busy = False
+
+    def _smooth(self, people: list[Person], raw: dict[str, tuple[str | None, str | None]],
+                now_ms: int) -> dict[str, tuple[str | None, str | None, str | None]]:
+        """Vocabulary label and held object per person, stable across rounds; the raw wording rides along."""
+        answers = {}
+        for person in people:
+            subject_id = person.subject_id
+            if subject_id in raw:
+                detail, holding = raw[subject_id]
+                action = self._actions.update(subject_id, canonical_action(detail), now_ms)
+                held = self._holdings.update(subject_id, holding, now_ms)
+            else:  # no answer this round (crop too small or failed): keep what we had
+                detail, action, held = None, self._actions.current(subject_id, now_ms), self._holdings.current(subject_id, now_ms)
+            answers[subject_id] = (action, held, detail)
+        present = {person.subject_id for person in people}
+        self._actions.forget_missing(present, now_ms)
+        self._holdings.forget_missing(present, now_ms)
+        return answers
 
     def status(self) -> dict[str, Any]:
         with self._lock:

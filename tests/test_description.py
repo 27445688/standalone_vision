@@ -70,11 +70,11 @@ class DescriptionServiceTests(unittest.TestCase):
         message = service.tick()
         self.assertEqual((message["type"], message["schema_version"], message["source"]), ("visualllm", 2, "vlm"))
         self.assertEqual(message["description"],
-                         "张三在左边，离我比较近，坐着看手机，手里拿着白色的水杯。一位朋友在右边，站着。周围是办公室，桌上有电脑。")
+                         "张三在左边，离我比较近，看手机，手里拿着白色的水杯。一位朋友在右边，站着。周围是办公室，桌上有电脑。")
         self.assertEqual(message["timestamp"], frame.frame.timestamp_ms)
         actions = {item["id"]: item.get("action") for item in message["facts"]["subjects"]}
         # answers come from each person's own crop, so they cannot swap between people
-        self.assertEqual(actions, {"person_3": "坐着看手机，手里拿着白色的水杯", "person_7": "站着"})
+        self.assertEqual(actions, {"person_3": "看手机，手里拿着白色的水杯", "person_7": "站着"})
         observations = message["observations"]
         self.assertEqual((observations["version"], observations["people_count"], observations["looking_at"]),
                          (1, 2, "person_3"))
@@ -82,12 +82,33 @@ class DescriptionServiceTests(unittest.TestCase):
         self.assertEqual((zhang["subject_id"], zhang["label"], zhang["known"], zhang["holding"], zhang["expression"],
                           zhang["is_gaze_target"], zhang["position"]["side"]),
                          ("person_3", "张三", True, "白色的水杯", "高兴", True, "left"))
+        self.assertEqual((zhang["action"], zhang["action_detail"]), ("看手机", "坐着看手机"))
         self.assertEqual((friend["label"], friend["name"], friend["holding"], friend["position"]["side"]),
                          ("一位朋友", None, None, "right"))
         self.assertEqual(observations["environment"], "办公室，桌上有电脑")
         self.assertTrue(validate_facts(message["facts"]))
         self.assertEqual([p["subject_id"] for p in message["people"]], ["person_3", "person_7"])
         self.assertEqual(client.prompts.count("PERSON"), 2)
+
+    def test_actions_change_only_when_two_rounds_agree(self) -> None:
+        clock = Clock()
+        replies = iter(["在做：专注看屏幕", "在做：学习电脑", "在做：低头看手机", "在做：专注看电脑",
+                        "在做：看手机", "在做：拿着手机看"])
+
+        class Sequence(FakeClient):
+            def ask(self, prompt, image, *, max_edge, max_tokens=128, max_chars=240):
+                return ("办公室", {}) if prompt == "SCENE" else (next(replies), {})
+
+        service = self.make(Sequence(), clock)
+        labels = []
+        for _round in range(6):
+            clock.now += 1000
+            service.offer(people_frame([person(3, (100, 100, 500, 1000))], timestamp_ms=clock.now))
+            wait_idle(service)
+            message = service.tick()
+            labels.append(message["observations"]["people"][0]["action"])
+        # one stray "看手机" does not flip it; two in a row do
+        self.assertEqual(labels, ["看电脑", "看电脑", "看电脑", "看电脑", "看电脑", "看手机"])
 
     def test_vlm_failure_falls_back_to_perception_facts(self) -> None:
         clock = Clock()
