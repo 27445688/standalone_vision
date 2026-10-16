@@ -86,6 +86,15 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         logging.getLogger("config").error("%s", exc)
         return 2
+    port = deployment.robot.http_port
+    from vision_service.api.http_server import port_available
+
+    if not port_available(deployment.http.host, port):
+        logging.getLogger("config").error(
+            "HTTP port %s is already in use, most likely by another vision service (start_stream / "
+            "start_camera_dev / supervised). Stop it first; on Windows: netstat -ano | findstr :%s, "
+            "then taskkill /PID <pid> /F", port, port)
+        return 3
     if args.check:
         return check(deployment, config)
 

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import socket
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +25,39 @@ from vision_service.gaze.controller import GazeController
 logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 16 * 1024
+EXCLUSIVE = os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
+
+class ExclusiveHTTPServer(ThreadingHTTPServer):
+    """A second service on the same port must fail, not share it.
+
+    Python's HTTPServer sets SO_REUSEADDR.  On Windows that lets another process bind a
+    port that is already listening, and requests then reach either one; so on Windows
+    the port is taken exclusively instead (POSIX SO_REUSEADDR is safe and kept).
+    """
+
+    allow_reuse_address = not EXCLUSIVE
+
+    def server_bind(self) -> None:
+        if EXCLUSIVE:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def port_available(host: str, port: int) -> bool:
+    """Whether this service could listen on (host, port) right now."""
+    if not port:
+        return True
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            if EXCLUSIVE:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind((host, port))
+            return True
+        except OSError:
+            return False
 VIEWER_PATHS = {"/", "/viewer"}
 VIEWER_FILE = Path(__file__).with_name("viewer.html")
 NOUNS = {"register_face": "registrations", "delete_face": "deletions", "cancel_register_face": "cancellations"}
@@ -141,7 +176,7 @@ class VisionApi:
             def log_message(self, format: str, *args: Any) -> None:
                 logger.info("http %s %s", self.client_address[0], format % args)
 
-        self._server = ThreadingHTTPServer((host, port), Handler)
+        self._server = ExclusiveHTTPServer((host, port), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, name="http-api", daemon=True)
         self._thread.start()
         logger.info("HTTP API listening on %s:%s", host, self.port)

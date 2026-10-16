@@ -120,7 +120,9 @@ class AppTests(unittest.TestCase):
 
     def test_outbox_lists_both_room_channels(self) -> None:
         app, _perception, _ = self.make([frame(1)], {1: []})
-        channels = app.outbox()["channels"]
+        outbox = app.outbox()
+        self.assertIn("source", outbox)
+        channels = outbox["channels"]
         self.assertEqual(set(channels), {"reb_visualdata", "reb_visualllm"})
         self.assertTrue(channels["reb_visualdata"]["url"].endswith("/roomv2/reb_visualdata"))
 

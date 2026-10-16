@@ -12,6 +12,24 @@ from vision_service.gallery.management import FaceManagementService
 from vision_service.gaze.controller import GazeController
 
 
+class PortTests(unittest.TestCase):
+    def test_a_second_server_cannot_share_the_port(self) -> None:
+        import socket
+
+        from vision_service.api.http_server import ExclusiveHTTPServer, port_available
+        from http.server import BaseHTTPRequestHandler
+
+        first = ExclusiveHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+        self.addCleanup(first.server_close)
+        port = first.server_address[1]
+        self.assertFalse(port_available("127.0.0.1", port))
+        with self.assertRaises(OSError):
+            ExclusiveHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler).server_close()
+        first.server_close()
+        self.assertTrue(port_available("127.0.0.1", port))
+        self.assertIsInstance(socket.SOL_SOCKET, int)
+
+
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.queue: queue.Queue = queue.Queue()

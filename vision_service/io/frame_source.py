@@ -128,7 +128,8 @@ class LiveKitFrameSource:
         return self._to_frame(self._slot.peek())
 
     def metrics(self) -> dict[str, Any]:
-        return {**self._slot.metrics(), "connected": self.connected}
+        return {**self._slot.metrics(), "connected": self.connected, "kind": "livekit",
+                "detail": f"{self.room_name}/{self.source_identity}"}
 
     def close(self) -> None:
         self._stop.set()
@@ -303,7 +304,8 @@ class OpenCVFrameSource:
         return None if taken is None else Frame(taken[1], taken[2], taken[0])
 
     def metrics(self) -> dict[str, Any]:
-        return {**self._slot.metrics(), "connected": True}
+        return {**self._slot.metrics(), "connected": True,
+                "kind": "camera" if isinstance(self.source, int) else "file", "detail": str(self.source)}
 
     def close(self) -> None:
         self._stop.set()

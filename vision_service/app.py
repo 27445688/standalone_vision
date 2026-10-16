@@ -253,7 +253,7 @@ class VisionApp:
             report = publisher.outbox() if callable(getattr(publisher, "outbox", None)) else {}
             channels[self.deployment.channels[channel]] = {"url": self.deployment.room_url(channel), **report}
         return {"robot": self.deployment.robot_id, "camera_id": self.camera_id,
-                "now_ms": int(time.time() * 1000), "channels": channels}
+                "now_ms": int(time.time() * 1000), "source": self.parts.source.metrics(), "channels": channels}
 
     def gallery_people(self) -> list[dict[str, Any]]:
         rows = []

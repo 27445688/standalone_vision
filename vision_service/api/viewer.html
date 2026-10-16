@@ -69,6 +69,7 @@
   <button id="pause">暂停</button>
 </header>
 <main>
+  <div class="wide banner" id="alert" style="display:none"></div>
   <section class="card" id="channels-card">
     <h2>房间连接</h2>
     <div class="sub">每个通道的连接状态与已发送条数（本次启动以来）</div>
@@ -262,7 +263,15 @@ let state = null;
 function render() {
   if (!latest) return;
   const keys = allKeys(latest);
-  $("meta").textContent = `机器人 ${latest.robot} · 摄像头 ${latest.camera_id}`;
+  const src = latest.source || {};
+  const kinds = {camera: "本机摄像头", livekit: "LiveKit 拉流", file: "录像回放"};
+  $("meta").textContent = `机器人 ${latest.robot} · 画面源 ${kinds[src.kind] || src.kind || "—"} ${src.detail || ""}` +
+    ` · ${src.source_fps ?? 0} 帧/秒`;
+  const noFrames = !src.frames || (src.latest_age_ms != null && src.latest_age_ms > 3000);
+  $("alert").style.display = noFrames ? "" : "none";
+  $("alert").textContent = !noFrames ? "" : src.kind === "livekit"
+    ? `没有收到画面：正在等 LiveKit 上 ${src.detail} 的视频${src.connected ? "" : "（尚未连上 LiveKit）"}。本机调试请先关掉这个实例，再运行 start_camera_dev.bat。`
+    : "没有收到画面：摄像头或录像没有出图，看视觉服务窗口里的报错。";
   $("updated").textContent = (paused ? "已暂停 · " : "") + "更新于 " + fmtTime(Date.now());
   renderChannels(latest, state);
   renderDescription(keys.visualllm, state);

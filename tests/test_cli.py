@@ -22,6 +22,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(changed.camera.device_index, deployment.camera.device_index)
 
 
+class PortInUseTests(unittest.TestCase):
+    def test_a_busy_http_port_stops_before_loading_anything(self) -> None:
+        from unittest import mock
+
+        with mock.patch("vision_service.api.http_server.port_available", return_value=False), \
+                self.assertLogs("config", "ERROR") as logs:
+            self.assertEqual(cli.main(["--check"]), 3)
+        self.assertIn("already in use", logs.output[0])
+
+
 class DownloadModelsTests(unittest.TestCase):
     def test_every_required_model_has_a_download_source(self) -> None:
         names = {path.name for path, _sha in download_models.required_files()}
