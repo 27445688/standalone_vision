@@ -219,9 +219,9 @@ class FrameSourceTests(unittest.TestCase):
         # MJPEG is requested before the resolution, or DirectShow falls back to raw YUY2.
         self.assertEqual(self._directshow_camera(ignore_first_fourcc=False),
                          [(6, mjpg), (3, 1920), (4, 1080), (5, 30)])
-        # Drivers that ignore it before the size get it again afterwards.
+        # Drivers that ignore it before the size get the whole sequence again, frame rate last.
         self.assertEqual(self._directshow_camera(ignore_first_fourcc=True),
-                         [(6, mjpg), (3, 1920), (4, 1080), (5, 30), (6, mjpg)])
+                         [(6, mjpg), (3, 1920), (4, 1080), (5, 30)] * 2)
 
 if __name__ == "__main__":
     unittest.main()

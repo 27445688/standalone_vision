@@ -91,13 +91,22 @@ def description_text(description: dict[str, Any] | None) -> str | None:
     return f"描述（{source}）：{text}" if source else f"描述：{text}"
 
 
+SPRITE_CACHE_SIZE = 256
+
+
 class TextPainter:
-    """Draw UTF-8 text with a dark outline in one Pillow pass per frame; OpenCV (ASCII) without a CJK font."""
+    """Draw UTF-8 text with a dark outline; OpenCV (ASCII only) when no CJK font is installed.
+
+    Each label is rendered once by Pillow into a small cached RGBA tile and alpha-blended
+    into the frame, so a frame costs a few small blends instead of a full-frame Pillow pass.
+    """
 
     def __init__(self, cv2_module: Any, fonts: tuple[str, ...] = CJK_FONTS) -> None:
         self.cv2 = cv2_module
         self.font_path = next((path for path in fonts if Path(path).is_file()), None)
         self._fonts: dict[int, Any] = {}
+        self._sprites: dict[tuple, tuple[Any, Any, int, int]] = {}
+        self._wrapped: dict[tuple, list[str]] = {}
 
     def _font(self, size: int) -> Any:
         if size not in self._fonts:
@@ -107,14 +116,19 @@ class TextPainter:
         return self._fonts[size]
 
     def wrap(self, text: str, max_width: int, size: int) -> list[str]:
-        measure = (self._font(size).getlength if self.font_path else (lambda part: len(part) * size * 0.6))
-        lines, line = [], ""
-        for char in text:
-            if line and char not in NO_LINE_START and measure(line + char) > max_width:
-                lines.append(line)
-                line = ""
-            line += char
-        return lines + ([line] if line else [])
+        key = (text, max_width, size)
+        if key not in self._wrapped:  # the description changes about once a second, frames come faster
+            measure = (self._font(size).getlength if self.font_path else (lambda part: len(part) * size * 0.6))
+            lines, line = [], ""
+            for char in text:
+                if line and char not in NO_LINE_START and measure(line + char) > max_width:
+                    lines.append(line)
+                    line = ""
+                line += char
+            if len(self._wrapped) >= SPRITE_CACHE_SIZE:
+                self._wrapped.clear()
+            self._wrapped[key] = lines + ([line] if line else [])
+        return self._wrapped[key]
 
     def draw(self, image: Any, items: list[tuple[str, tuple[int, int], tuple[int, int, int]]], size: int) -> Any:
         """items: (text, (x, baseline_y), bgr colour)."""
@@ -126,15 +140,39 @@ class TextPainter:
                 self.cv2.putText(image, ascii_text, (x, y), self.cv2.FONT_HERSHEY_SIMPLEX, size / 32, (0, 0, 0), 4)
                 self.cv2.putText(image, ascii_text, (x, y), self.cv2.FONT_HERSHEY_SIMPLEX, size / 32, colour, 2)
             return image
-        from PIL import Image, ImageDraw
-
-        canvas = Image.fromarray(image[:, :, ::-1])
-        draw = ImageDraw.Draw(canvas)
-        font = self._font(size)
+        height, width = image.shape[:2]
         for text, (x, y), colour in items:
-            draw.text((x, y), text, font=font, fill=colour[::-1], anchor="ls",
-                      stroke_width=max(2, size // 12), stroke_fill=(0, 0, 0))
-        return np.ascontiguousarray(np.asarray(canvas)[:, :, ::-1])
+            premultiplied, keep, left, top = self._sprite(text, colour, size)
+            x0, y0 = x + left, y + top
+            x1, y1 = min(width, x0 + keep.shape[1]), min(height, y0 + keep.shape[0])
+            sx, sy = max(0, -x0), max(0, -y0)
+            x0, y0 = max(0, x0), max(0, y0)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            region = image[y0:y1, x0:x1]
+            tile = (slice(sy, sy + (y1 - y0)), slice(sx, sx + (x1 - x0)))
+            region[:] = (region * keep[tile] + premultiplied[tile]).astype(np.uint8)
+        return image
+
+    def _sprite(self, text: str, colour: tuple[int, int, int], size: int) -> tuple[Any, Any, int, int]:
+        """(colour × alpha, 1 − alpha, x offset, y offset) of one outlined label, relative to its baseline."""
+        key = (text, colour, size)
+        sprite = self._sprites.get(key)
+        if sprite is None:
+            from PIL import Image, ImageDraw
+
+            font, stroke = self._font(size), max(2, size // 12)
+            left, top, right, bottom = font.getbbox(text, anchor="ls", stroke_width=stroke)
+            tile = Image.new("RGBA", (max(1, right - left), max(1, bottom - top)), (0, 0, 0, 0))
+            ImageDraw.Draw(tile).text((-left, -top), text, font=font, fill=tuple(colour[::-1]) + (255,),
+                                      anchor="ls", stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+            rgba = np.asarray(tile, dtype=np.float32)
+            alpha = rgba[:, :, 3:4] / 255.0
+            sprite = (rgba[:, :, 2::-1] * alpha, 1.0 - alpha, int(left), int(top))
+            if len(self._sprites) >= SPRITE_CACHE_SIZE:
+                self._sprites.clear()
+            self._sprites[key] = sprite
+        return sprite
 
 
 class Preview:

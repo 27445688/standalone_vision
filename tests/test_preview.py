@@ -67,6 +67,17 @@ class PreviewTests(unittest.TestCase):
         unknown = painter.draw(blank.copy(), [("??", (10, 50), (255, 255, 255))], 32)
         self.assertFalse(np.array_equal(han, unknown), "Chinese must not render as question marks")
 
+    @unittest.skipUnless(TextPainter(cv2).font_path, "no CJK font on this machine")
+    def test_labels_are_cached_and_clipped_at_the_frame_edges(self) -> None:
+        painter = TextPainter(cv2)
+        items = [("张三 person_1", (-30, 20), (0, 255, 0)), ("描述：门口有人", (250, 79), (255, 255, 255)),
+                 ("越界", (500, 500), (255, 255, 255))]
+        first = painter.draw(np.zeros((80, 300, 3), np.uint8), items, 24)
+        second = painter.draw(np.zeros((80, 300, 3), np.uint8), items, 24)
+        self.assertTrue(first.any())
+        self.assertTrue(np.array_equal(first, second), "cached tiles must draw the same pixels")
+        self.assertEqual(len(painter._sprites), 3)
+
     def test_without_a_cjk_font_falls_back_to_opencv(self) -> None:
         painter = TextPainter(cv2, fonts=())
         image = painter.draw(np.zeros((60, 300, 3), np.uint8), [("张三 person_1", (5, 40), (0, 255, 0))], 24)

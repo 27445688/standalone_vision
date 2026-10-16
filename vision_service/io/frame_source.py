@@ -238,15 +238,9 @@ class OpenCVFrameSource:
         if not self.capture.isOpened():
             raise RuntimeError(f"cannot open video source {source!r}")
         if isinstance(source, int):
-            if directshow:  # USB cameras give 1080p30 only as MJPEG; DirectShow defaults to raw YUY2
-                self.capture.set(cv2_module.CAP_PROP_FOURCC, cv2_module.VideoWriter_fourcc(*"MJPG"))
-            if width and height:
-                self.capture.set(cv2_module.CAP_PROP_FRAME_WIDTH, width)
-                self.capture.set(cv2_module.CAP_PROP_FRAME_HEIGHT, height)
-            if fps:
-                self.capture.set(cv2_module.CAP_PROP_FPS, fps)
-            if directshow and self._fourcc() != "MJPG":  # some drivers only accept it after the size
-                self.capture.set(cv2_module.CAP_PROP_FOURCC, cv2_module.VideoWriter_fourcc(*"MJPG"))
+            self._configure(width, height, fps, directshow)
+            if directshow and self._fourcc() != "MJPG":  # some drivers only take MJPEG once a size is set
+                self._configure(width, height, fps, directshow)
             logger.info("camera %s opened: %.0fx%.0f@%.0f format=%s (source_fps in the perf log is what "
                         "the camera really delivers; ~10 at 720p usually means raw YUY2 over USB 2.0 or "
                         "long auto-exposure in dim light)", source,
@@ -259,6 +253,16 @@ class OpenCVFrameSource:
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="opencv-frames", daemon=True)
         self._thread.start()
+
+    def _configure(self, width: int, height: int, fps: int, directshow: bool) -> None:
+        cv2 = self.cv2
+        if directshow:  # USB cameras give 720p/1080p at full rate only as MJPEG; DirectShow defaults to raw YUY2
+            self.capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        if width and height:
+            self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+            self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+        if fps:  # last, so a format change cannot leave the camera at its own default rate (e.g. 60)
+            self.capture.set(cv2.CAP_PROP_FPS, fps)
 
     def _fourcc(self) -> str:
         code = int(self.capture.get(self.cv2.CAP_PROP_FOURCC) or 0)
