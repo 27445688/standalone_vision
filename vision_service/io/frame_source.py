@@ -239,8 +239,12 @@ class OpenCVFrameSource:
             raise RuntimeError(f"cannot open video source {source!r}")
         if isinstance(source, int):
             self._configure(width, height, fps, directshow)
-            if directshow and self._fourcc() != "MJPG":  # some drivers only take MJPEG once a size is set
-                self._configure(width, height, fps, directshow)
+            if directshow and self._fourcc() != "MJPG":
+                # Some drivers answer the size/fps request with raw YUY2 (about 10 fps at 720p over
+                # USB 2.0) and only switch to MJPEG when the format is set last.  MJPEG then runs at
+                # the camera's own rate for that size (often 60); setting the fps again afterwards
+                # would flip it back to YUY2, so the extra frames are simply dropped by the reader.
+                self.capture.set(cv2_module.CAP_PROP_FOURCC, cv2_module.VideoWriter_fourcc(*"MJPG"))
             logger.info("camera %s opened: %.0fx%.0f@%.0f format=%s (source_fps in the perf log is what "
                         "the camera really delivers; ~10 at 720p usually means raw YUY2 over USB 2.0 or "
                         "long auto-exposure in dim light)", source,
@@ -261,7 +265,7 @@ class OpenCVFrameSource:
         if width and height:
             self.capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
             self.capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-        if fps:  # last, so a format change cannot leave the camera at its own default rate (e.g. 60)
+        if fps:
             self.capture.set(cv2.CAP_PROP_FPS, fps)
 
     def _fourcc(self) -> str:
