@@ -17,6 +17,8 @@ from vision_service.gallery.index_worker import BackgroundFaceIndex
 from vision_service.gallery.library import FaceLibrary, RegistrationSession, clean_face_id
 from vision_service.perception.face_tracking import variance_of_laplacian
 
+RESULT_DISPLAY_MS = 5000  # how long display() keeps showing a finished registration
+
 
 def ensure_index(library: FaceLibrary, embedder: Callable[[Any], Any]) -> dict[str, Any] | None:
     """At startup: recover interrupted sessions and rebuild a missing or mismatched index.
@@ -55,6 +57,7 @@ class RegistrationManager:
         self.progress_at_ms = 0
         self._worker: BackgroundFaceIndex | None = None
         self._index_retries = 0
+        self.last_result: dict[str, Any] | None = None
 
     @property
     def active(self) -> bool:
@@ -225,6 +228,7 @@ class RegistrationManager:
                 return [self._session_event("progress", name=self.session.name, phase="indexing",
                                             retry=self._index_retries)]
             return self._finish("failed", error=str(exc), phase="indexing")
+        self._remember("completed", self.session.name)
         self.session = None
         self.request_id = self.operation_id = None
         return [event]
@@ -246,6 +250,7 @@ class RegistrationManager:
             if "error" in fields:
                 fields["cleanup_warning"] = fields.pop("error")
         event = self._session_event(state, name=session.name, **fields)
+        self._remember(state, session.name, fields.get("error"))
         self.session = None
         self.request_id = self.operation_id = None
         return [event]
@@ -253,8 +258,16 @@ class RegistrationManager:
     def close(self) -> list[dict[str, Any]]:
         return self._finish("failed", error="runtime_stopped")
 
+    def _remember(self, state: str, name: str, error: Any = None) -> None:
+        self.last_result = {"name": name, "state": state, "error": error, "at_ms": self._clock()}
+
     def display(self) -> dict[str, Any] | None:
-        if self.session is None:
-            return None
-        return {"name": self.session.name, "saved": self.session.saved,
-                "target_samples": self.session.target_samples, "indexing": self._worker is not None}
+        """The active registration, else the last result for a few seconds (for the preview and /state)."""
+        if self.session is not None:
+            indexing = self._worker is not None
+            return {"name": self.session.name, "state": "indexing" if indexing else "capturing",
+                    "saved": self.session.saved, "target_samples": self.session.target_samples,
+                    "indexing": indexing, "track_id": self.session.track_id}
+        if self.last_result and self._clock() - self.last_result["at_ms"] < RESULT_DISPLAY_MS:
+            return dict(self.last_result)
+        return None

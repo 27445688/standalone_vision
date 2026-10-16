@@ -163,6 +163,22 @@ class GalleryLifecycleTests(unittest.TestCase):
             self.assertIsNone(owner.session)
             self.assertEqual(owner.library.load_db()['people'], [])
 
+    def test_display_shows_the_session_then_the_result_for_a_few_seconds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            clock = Clock()
+            owner = manager(FaceLibrary(Path(directory)), clock=clock)
+            self.assertIsNone(owner.display())
+            owner.apply({'action': 'register_face', 'face_id': 'Alice', 'name': 'Alice',
+                         'request_id': 'Alice', 'source': 'http', '_face_operation_id': 'op-A'})
+            shown = owner.display()
+            self.assertEqual((shown['name'], shown['state'], shown['saved']), ('Alice', 'capturing', 0))
+            clock.now_ms += 31_000
+            owner.poll()
+            shown = owner.display()
+            self.assertEqual((shown['state'], shown['error']), ('failed', 'registration_idle_timeout'))
+            clock.now_ms += 5_000
+            self.assertIsNone(owner.display())
+
     def test_restart_discards_interrupted_staging_without_registering_it(self):
         with tempfile.TemporaryDirectory() as directory:
             library = FaceLibrary(Path(directory))

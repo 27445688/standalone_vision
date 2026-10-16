@@ -26,6 +26,7 @@ from vision_service.types import PeopleFrame
 logger = logging.getLogger(__name__)
 
 MANAGEMENT_PER_STEP = 4
+FACE_EVENT_DETAILS = ("saved", "target_samples", "phase", "error", "reason", "deleted", "people", "samples")
 
 
 @dataclass
@@ -83,7 +84,7 @@ class VisionApp:
         self.last_error = None
         decision = parts.gaze.update(people)
         self._publish(people, decision)
-        parts.management.record_events(parts.registration.capture(
+        self._face_events(parts.registration.capture(
             frame.image, people.face_tracks,
             decision.person.face.track_id if decision.person and decision.person.face else None))
         parts.description.offer(people)
@@ -94,14 +95,14 @@ class VisionApp:
         self._stream_lost_sent = False
         self.processed += 1
         self.metrics.record(people.timings_ms)
-        if parts.preview is not None and not parts.preview.show(people, decision):
+        if parts.preview is not None and not parts.preview.show(people, decision, parts.registration.display()):
             self.stop_requested = True
         self._log_metrics()
         return not self.stop_requested
 
     def _management(self) -> None:
         parts = self.parts
-        parts.management.record_events(parts.registration.poll())
+        self._face_events(parts.registration.poll())
         for _ in range(MANAGEMENT_PER_STEP):
             try:
                 command = parts.management_queue.get_nowait()
@@ -109,13 +110,21 @@ class VisionApp:
                 break
             if (command.get("action") == "register_face" and command.get("_face_operation_id")
                     and parts.management.is_cancel_requested(command.get("face_id"), command["_face_operation_id"])):
-                parts.management.record_events([{**command, "state": "cancelled", "reason": "cancelled_before_start"}])
+                self._face_events([{**command, "state": "cancelled", "reason": "cancelled_before_start"}])
                 continue
             try:
                 events = parts.registration.apply(command)
             except Exception as exc:
                 events = [{**command, "state": "failed", "error": str(exc)}]
-            parts.management.record_events(events)
+            self._face_events(events)
+
+    def _face_events(self, events: list[dict[str, Any]]) -> None:
+        """Record face management events for the HTTP status API and print them to the console."""
+        for event in events:
+            details = {key: event[key] for key in FACE_EVENT_DETAILS if event.get(key) is not None}
+            logger.info("face %s %s name=%s face_id=%s %s", event.get("action"), event.get("state"),
+                        event.get("name"), event.get("face_id"), details or "")
+        self.parts.management.record_events(events)
 
     def _publish(self, people: PeopleFrame, decision: GazeDecision) -> None:
         parts, frame = self.parts, people.frame
@@ -222,7 +231,7 @@ class VisionApp:
 
     def close(self) -> None:
         parts = self.parts
-        parts.management.record_events(parts.registration.close())
+        self._face_events(parts.registration.close())
         for item in (parts.api, parts.source, parts.description, parts.perception_out, parts.description_out,
                      parts.gesture, parts.expression, parts.preview):
             closer = getattr(item, "close", None)

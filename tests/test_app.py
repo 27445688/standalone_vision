@@ -115,10 +115,13 @@ class AppTests(unittest.TestCase):
         app, _perception, _ = self.make([frame(1)], {1: []})
         status, _ = app.parts.management.enqueue({"face_id": "alice", "name": "Alice"})
         self.assertEqual(status, 202)
-        app.step()
+        with self.assertLogs("vision_service.app", "INFO") as logs:
+            app.step()
+        self.assertTrue(any("face register_face started name=Alice face_id=alice" in line for line in logs.output))
         self.assertTrue(app.parts.registration.active)
         self.assertEqual(app.parts.management.get_status("alice", action="register_face")["state"], "started")
         self.assertEqual(app.state()["registration"]["name"], "Alice")
+        self.assertEqual(app.state()["registration"]["state"], "capturing")
 
 
 if __name__ == "__main__":
