@@ -90,6 +90,11 @@ def main(argv: list[str] | None = None) -> int:
     from vision_service.api.http_server import port_available
 
     if not port_available(deployment.http.host, port):
+        from vision_service.ops.stop import port_owner
+
+        owner = port_owner(port)
+        if owner:
+            logging.getLogger("config").error("HTTP port %s is held by %s", port, owner)
         logging.getLogger("config").error(
             "HTTP port %s is already in use, most likely by another vision service (start_stream / "
             "start_camera_dev / supervised). Stop it first: scripts\\stop_windows.bat "

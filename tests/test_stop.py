@@ -11,6 +11,19 @@ def proc(pid: int, *cmdline: str) -> SimpleNamespace:
 
 
 class StopTests(unittest.TestCase):
+    def test_port_owner_names_the_listening_process(self) -> None:
+        import os
+        import socket
+
+        from vision_service.ops.stop import port_owner
+
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            owner = port_owner(listener.getsockname()[1])
+        self.assertIsNotNone(owner)
+        self.assertTrue(owner.startswith(f"PID {os.getpid()}:"))
+
     def test_module_of(self) -> None:
         self.assertEqual(module_of(["python.exe", "-u", "-m", "vision_service", "--headless"]), "vision_service")
         self.assertIsNone(module_of(["python.exe", "script.py"]))

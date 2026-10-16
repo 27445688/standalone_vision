@@ -29,6 +29,22 @@ def module_of(cmdline: Iterable[str] | None) -> str | None:
     return None
 
 
+def port_owner(port: int) -> str | None:
+    """'PID 1234: <command line>' of the process listening on ``port``, when it can be found."""
+    try:
+        import psutil
+    except ImportError:
+        return None
+    for process in psutil.process_iter(["pid", "cmdline"]):
+        try:
+            connections = process.net_connections(kind="tcp")
+        except (psutil.Error, OSError):
+            continue
+        if any(conn.status == psutil.CONN_LISTEN and conn.laddr and conn.laddr.port == port for conn in connections):
+            return f"PID {process.pid}: {' '.join(process.info.get('cmdline') or []) or process.name()}"
+    return None
+
+
 def targets(processes: Iterable[Any], modules: set[str], own_pid: int) -> list[Any]:
     """Matching processes, supervisors first."""
     found = [process for process in processes
