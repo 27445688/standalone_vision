@@ -53,6 +53,23 @@ class Recorder:
         return next(payload for name, payload in reversed(self.messages) if name == key)
 
 
+class FakePreview:
+    def __init__(self):
+        self.calls: list[tuple[str, object]] = []
+        self.keep_open = True
+
+    def show(self, *_args):
+        self.calls.append(("show", None))
+        return True
+
+    def idle(self, lines):
+        self.calls.append(("idle", lines))
+        return self.keep_open
+
+    def close(self):
+        pass
+
+
 ZHANG = person(1, (0, 0, 300, 900), (100, 100, 160, 170), name="张三")
 BIG = person(2, (700, 0, 1100, 900), (800, 100, 950, 280))
 
@@ -110,6 +127,36 @@ class AppTests(unittest.TestCase):
         self.assertEqual([key for key, _ in revoked], ["people", "face"])
         self.assertEqual(perception.last("face")["tracks"], [])
         self.assertFalse(app.health()["ready"])
+
+    def test_preview_waits_for_video_then_renders_it(self) -> None:
+        app, _perception, _ = self.make([], {1: [ZHANG]})
+        preview = app.parts.preview = FakePreview()
+        app.parts.source.metrics = lambda: {"kind": "livekit", "connected": True, "frames": 0,
+                                            "detail": "robot-test/camera-a"}
+        self.assertTrue(app.step())
+        kind, lines = preview.calls[-1]
+        self.assertEqual(kind, "idle")
+        text = "\n".join(lines)
+        self.assertIn("camera-a", text)
+        self.assertIn("自动显示", text)
+        app.parts.source.frames.append(frame(1, timestamp_ms=int(time.time() * 1000)))
+        self.assertTrue(app.step())
+        self.assertEqual(preview.calls[-1], ("show", None))
+        self.assertTrue(app.step())  # a short gap keeps the last frame on screen
+        self.assertEqual(preview.calls[-1], ("idle", None))
+        preview.keep_open = False  # q / Esc on the waiting screen
+        self.assertFalse(app.step())
+
+    def test_preview_reports_a_lost_stream(self) -> None:
+        app, _perception, _ = self.make([frame(1, timestamp_ms=1)], {1: [ZHANG]}, grace_ms=1)
+        preview = app.parts.preview = FakePreview()
+        app.parts.source.metrics = lambda: {"kind": "livekit", "connected": True, "frames": 1,
+                                            "detail": "robot-test/camera-a"}
+        app.step()
+        app.step()
+        kind, lines = preview.calls[-1]
+        self.assertEqual(kind, "idle")
+        self.assertIn("画面中断", lines[0])
 
     def test_expression_is_held_briefly_for_the_same_gaze_target(self) -> None:
         app, _perception, _ = self.make([frame(1)], {1: []})

@@ -3,8 +3,10 @@ setlocal EnableExtensions
 
 rem Production: no local camera. Subscribe to the robot's camera stream on LiveKit
 rem (livekit.* and robots.<id>.camera_identity in config\deployment.json), process
-rem it and publish to that robot's Room. No window; Ctrl+C to stop.
+rem it and publish to that robot's Room. A preview window shows a waiting screen
+rem until the video arrives, then the processed picture; q/Esc or Ctrl+C to stop.
 rem   start_stream.bat [robot]         robot id from config\deployment.json
+rem   set PREVIEW=0                    run without the window
 
 set "ROOT=%~dp0.."
 cd /d "%ROOT%"
@@ -15,6 +17,8 @@ if not exist "%PYTHON%" (
 )
 set "ROBOT_ARGS="
 if not "%~1"=="" set "ROBOT_ARGS=--robot %~1"
+set "VIEW=--preview"
+if "%PREVIEW%"=="0" set "VIEW=--headless"
 
 "%PYTHON%" -m vision_service.ops.download_models --download
 if errorlevel 1 (
@@ -26,4 +30,4 @@ if errorlevel 1 (
   echo [ERROR] Check failed; nothing started.
   exit /b 1
 )
-"%PYTHON%" -m vision_service %ROBOT_ARGS% --source livekit --headless
+"%PYTHON%" -m vision_service %ROBOT_ARGS% --source livekit %VIEW%

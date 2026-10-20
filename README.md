@@ -43,11 +43,11 @@ scripts\check_windows.bat
 | 脚本 | 画面来源 | 用途 |
 | --- | --- | --- |
 | `scripts\start_camera_dev.bat` | 本机摄像头，直接读取，不经 LiveKit | 开发测试，默认 720p 30 帧，弹出预览窗口（按 q 或 Esc 退出） |
-| `scripts\start_stream.bat` | 从 LiveKit 拉机器人的画面，不开本机摄像头 | 实际运行，无窗口 |
+| `scripts\start_stream.bat` | 从 LiveKit 拉机器人的画面，不开本机摄像头 | 实际运行；预览窗口先显示等待界面，推流一到自动显示处理后的画面（`set PREVIEW=0` 不开窗口） |
 
 - 两个脚本启动前都会补下载缺失模型并执行自检；结果都发到该机器人的 Room。
 - 换机器人：在脚本后加机器人名，例如 `scripts\start_stream.bat B`（读取 `config\deployment.json` 中的 `robots.B`）。
-- 无人值守：`scripts\start_supervised_windows.bat`（拉流模式，自动重启），日志在 `runtime_state\<机器人>\logs`。
+- 无人值守：`scripts\start_supervised_windows.bat`（拉流模式，自动重启），日志在 `runtime_state\<机器人>\logs`；控制台提示当前状态（例如“没人推流”），关闭预览窗口即全部停止。
 - 停止：`scripts\stop_windows.bat` 停掉本机所有视觉服务（含无人值守的监督进程）；同一台机器人只能运行一个实例，端口被占用时启动会直接报错。
 - 机器人画面需要由摄像头所在电脑推到 LiveKit：那台执行 `scripts\setup_windows.bat camera`，再运行 `.venv\Scripts\python.exe -m camera_sender --robot A`。
 
@@ -93,7 +93,7 @@ scripts\check_windows.bat
 python -m unittest discover -s tests -t .
 ```
 
-共 168 项（2026-10-16，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环、人脸库生命周期、表情、手势、推流参数，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
+共 182 项（2026-10-20，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环与预览、人脸库生命周期、表情、手势、推流参数、监督进程，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
 
 ## 文档
 

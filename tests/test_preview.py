@@ -47,6 +47,13 @@ class PreviewTests(unittest.TestCase):
         self.assertGreater(int(np.count_nonzero(full[600:] != plain[600:])), 0, "the description must be drawn")
         self.assertGreater(int(np.count_nonzero(full != plain)), int(np.count_nonzero(plain)) // 10)
 
+    def test_waiting_screen_draws_every_line(self) -> None:
+        preview = Preview(cv2, 960)
+        one = preview.render_waiting(["等待 camera-a 推流"])
+        three = preview.render_waiting(["等待 camera-a 推流", "画面到达后自动显示", "x" * 300])
+        self.assertEqual(one.shape, (540, 960, 3))
+        self.assertGreater(int(np.count_nonzero(three != one)), 0)
+
     def test_gaze_target_label_shows_its_expression(self) -> None:
         preview = Preview(cv2, 1280)
         plain = preview.render(self.frame, self.gaze)

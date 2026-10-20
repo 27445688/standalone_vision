@@ -248,6 +248,24 @@ class Preview:
             image = cv2.resize(image, (self.max_width, int(height * self.max_width / width)))
         return image
 
+    def render_waiting(self, lines: list[str]) -> Any:
+        """Dark 16:9 screen with ``lines`` (wrapped) in the middle and the exit key at the bottom."""
+        width = min(self.max_width, 1280)
+        height = width * 9 // 16
+        size = max(18, width // 40)
+        line = size + 14
+        rows = [part for text in lines for part in self.text.wrap(text, width - 48, size)]
+        top = max(size + 12, (height - line * len(rows)) // 2 + size)
+        labels = [(text, (24, top + row * line), INFO) for row, text in enumerate(rows)]
+        labels.append(("按 q 或 Esc 关闭窗口", (24, height - 20), BODY))
+        return self.text.draw(np.full((height, width, 3), 32, np.uint8), labels, size)
+
+    def idle(self, lines: list[str] | None) -> bool:
+        """No new frame: show the waiting screen (``None`` keeps the last frame) and handle keys; False on q/Esc."""
+        if lines is not None:
+            self.cv2.imshow(self.title, self.render_waiting(lines))
+        return (self.cv2.waitKey(1) & 0xFF) not in (ord("q"), ord("Q"), 27)
+
     def show(self, people: PeopleFrame, gaze: GazeDecision, registration: dict[str, Any] | None = None,
              gesture: dict[str, Any] | None = None, description: dict[str, Any] | None = None,
              expressions: dict[str, str] | None = None) -> bool:

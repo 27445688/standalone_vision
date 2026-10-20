@@ -60,6 +60,7 @@ class VisionApp:
         self._last_decision: GazeDecision | None = None
         self._last_frame_ms: int | None = None
         self._loop_ms = int(time.time() * 1000)
+        self._started_ms = self._loop_ms
         self._stream_lost_sent = True
         self._last_log = time.monotonic()
         self.processed = 0
@@ -77,6 +78,8 @@ class VisionApp:
         frame = parts.source.read(self.config.runtime.read_timeout_s)
         if frame is None:
             self._on_no_frame()
+            if parts.preview is not None and not parts.preview.idle(self._waiting_lines()):
+                self.stop_requested = True
             return not self.stop_requested
         try:
             people = parts.pipeline.process(frame)
@@ -178,6 +181,27 @@ class VisionApp:
             frame_id=people.frame.frame_id, captured_at_ms=people.frame.timestamp_ms,
             suspended=self.parts.registration.active)
         return (enriched or {}).get("expression")
+
+    def _waiting_lines(self) -> list[str] | None:
+        """Preview text while there is no video; None while the last frame is recent enough to keep showing."""
+        now = int(time.time() * 1000)
+        last = self._last_frame_ms
+        if last is not None and now - last < self.config.output.stream_loss_grace_ms:
+            return None
+        source = self.parts.source.metrics()
+        detail = source.get("detail") or ""
+        if last is not None:
+            return [f"画面中断：已 {(now - last) // 1000} 秒没有收到 {detail} 的画面", "画面恢复后自动继续"]
+        waited = (now - self._started_ms) // 1000
+        if source.get("kind") != "livekit":
+            return [f"等待画面：{detail}（已等待 {waited} 秒）"]
+        livekit = self.deployment.livekit
+        if not source.get("connected"):
+            return [f"正在连接 LiveKit {livekit.url}（已等待 {waited} 秒）", "请确认 LiveKit 服务已启动"]
+        identity = detail.rsplit("/", 1)[-1]
+        return [f"已连上 LiveKit {livekit.url}，房间 {livekit.room}",
+                f"等待 {identity} 推流（已等待 {waited} 秒），画面到达后自动显示",
+                f"推流：摄像头所在电脑运行 camera_sender --robot {self.deployment.robot_id}"]
 
     def _on_no_frame(self) -> None:
         """After the grace period without frames, revoke targets once."""
