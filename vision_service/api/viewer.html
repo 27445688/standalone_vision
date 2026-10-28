@@ -109,11 +109,17 @@
     <div class="stats" id="gesture-stats"></div>
     <details open><summary>原始 JSON / 最近记录</summary><ul class="history" id="hist-gesture"></ul><pre id="json-gesture"></pre></details>
   </section>
+
+  <section class="card">
+    <h2>视觉意图结果</h2>
+    <div class="sub">reb_main · type=vision.intent.result · 大脑发 vision.intent（“你看看左边有什么”）时才有；POST /api/vision/intent 自测的结果只返回给调用方，不在这里</div>
+    <div class="stats" id="intent-stats"></div>
+    <details open><summary>原始 JSON / 最近记录</summary><ul class="history" id="hist-intent"></ul><pre id="json-intent"></pre></details>
+  </section>
 </main>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-const KEYS = ["people", "face", "gesture", "visualllm"];
 const selected = {};          // key -> sent_at_ms picked in the history list (null = follow latest)
 let paused = false, latest = null, clockSkew = 0;
 
@@ -152,6 +158,10 @@ function summary(key, payload) {
   if (key === "face") return (payload.tracks || []).length ? `${payload.tracks[0].name || "陌生人"} ${payload.tracks[0].expression || ""}` : "无人脸";
   if (key === "gesture") return payload.gesture?.state || "";
   if (key === "visualllm") return `[${payload.source}] ${payload.description || ""}`.slice(0, 60);
+  if (key === "intent") {
+    const d = payload.data || {};
+    return `${d.status} · ${d.route} · ${d.latency_ms ?? "—"} ms ${d.error || ""} ${d.description || ""}`.slice(0, 80);
+  }
   return "";
 }
 function renderHistory(key, info, shown) {
@@ -278,6 +288,7 @@ function render() {
   renderPeople(keys.people);
   renderSimple("face", keys.face);
   renderSimple("gesture", keys.gesture);
+  renderSimple("intent", keys["vision.intent.result"]);
 }
 
 async function poll() {

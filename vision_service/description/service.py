@@ -24,10 +24,10 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from vision_service.config import DescriptionConfig
-from vision_service.description.actions import LabelSmoother, canonical_action, holding_key
+from vision_service.description.actions import LabelSmoother, canonical_action, clothing_key, holding_key
 from vision_service.description.facts import CHINESE_LABELS, build_facts, ordered_people
-from vision_service.description.observations import (build_observations, compose_description, keep_positive,
-                                                     parse_person_answer, person_region)
+from vision_service.description.observations import (PresenceDebounce, build_observations, compose_description,
+                                                     keep_positive, parse_person_answer, person_region)
 from vision_service.outputs.messages import person_payload
 from vision_service.types import PeopleFrame, Person
 
@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 @dataclass(slots=True)
 class _Result:
     snapshot: PeopleFrame
-    answers: dict[str, tuple[str | None, str | None, str | None]]  # subject_id -> (action, holding, detail)
+    answers: dict[str, tuple[str | None, ...]]  # subject_id -> (action, holding, detail, clothing)
     environment: str | None
     context: dict[str, Any]  # same-frame extras: looking_at, expressions
     inference_ms: float
@@ -70,11 +70,12 @@ class DescriptionService:
         self._last_submit_ms = -10**12
         self._last_publish_ms = -10**12
         self._published_people: set[str] | None = None
-        self._published_labels: dict[str, str] | None = None
+        self._presence = PresenceDebounce(rounds=2)
         self._last_description: str | None = None
         # Smoothed across VLM rounds (worker thread only): a new label needs two rounds in a row.
         self._actions = LabelSmoother(confirm=2, hold_ms=10_000)
         self._holdings = LabelSmoother(confirm=2, hold_ms=3_000, key=holding_key)
+        self._clothing = LabelSmoother(confirm=2, hold_ms=30_000, key=clothing_key)
         self._executor = ThreadPoolExecutor(max_workers=1 + max(1, config.max_people),
                                             thread_name_prefix="vlm") if self.client else None
         self._coordinator = ThreadPoolExecutor(max_workers=1, thread_name_prefix="describe") if self.client else None
@@ -115,13 +116,15 @@ class DescriptionService:
         self.publish(message)
         return message
 
-    def _message(self, snapshot: PeopleFrame, answers: dict[str, tuple[str | None, str | None, str | None]],
+    def _message(self, snapshot: PeopleFrame, answers: dict[str, tuple[str | None, ...]],
                  environment: str | None, context: dict[str, Any], source: str) -> dict[str, Any]:
         people = ordered_people(snapshot.people)[: self.config.max_people]
         observations = build_observations(snapshot, people, answers=answers, environment=environment,
                                           looking_at=context.get("looking_at"), expressions=context.get("expressions"),
-                                          previous=self._published_labels, mention_names=self.config.mention_names,
+                                          mention_names=self.config.mention_names,
                                           object_names=CHINESE_LABELS, max_objects=self.config.max_objects)
+        observations["changes"] = self._presence.update({row["subject_id"]: row["label"]
+                                                         for row in observations["people"]})
         description = compose_description(observations, self.config.max_description_chars)
         actions = {row["subject_id"]: "，".join(part for part in (row["action"], row["holding"] and f"手里拿着{row['holding']}")
                                                 if part)
@@ -129,7 +132,6 @@ class DescriptionService:
         facts = build_facts(snapshot, actions=actions, previous_people=self._published_people,
                             max_objects=self.config.max_objects, include_identity=self.config.include_identity)
         self._published_people = {person.subject_id for person in snapshot.people}
-        self._published_labels = {row["subject_id"]: row["label"] for row in observations["people"]}
         self._last_description = description
         self.last_source = source
         frame = snapshot.frame
@@ -159,7 +161,7 @@ class DescriptionService:
                 if crop is not None:
                     crops[person.subject_id] = self._executor.submit(
                         self.client.ask, self.config.person_prompt, crop,
-                        max_edge=self.config.crop_max_edge, max_tokens=60, max_chars=60)
+                        max_edge=self.config.crop_max_edge, max_tokens=80, max_chars=90)
             environment = keep_positive(scene.result(timeout=self.config.request_timeout_s)[0]) or None
             raw = {}
             for subject_id, future in crops.items():
@@ -183,22 +185,25 @@ class DescriptionService:
             with self._lock:
                 self._busy = False
 
-    def _smooth(self, people: list[Person], raw: dict[str, tuple[str | None, str | None]],
-                now_ms: int) -> dict[str, tuple[str | None, str | None, str | None]]:
-        """Vocabulary label and held object per person, stable across rounds; the raw wording rides along."""
+    def _smooth(self, people: list[Person], raw: dict[str, tuple[str | None, str | None, str | None]],
+                now_ms: int) -> dict[str, tuple[str | None, ...]]:
+        """Vocabulary label, held object and clothes per person, stable across rounds; the raw wording rides along."""
         answers = {}
+        smoothers = (self._actions, self._holdings, self._clothing)
         for person in people:
             subject_id = person.subject_id
             if subject_id in raw:
-                detail, holding = raw[subject_id]
+                detail, holding, clothing = raw[subject_id]
                 action = self._actions.update(subject_id, canonical_action(detail), now_ms)
                 held = self._holdings.update(subject_id, holding, now_ms)
+                worn = self._clothing.update(subject_id, clothing, now_ms)
             else:  # no answer this round (crop too small or failed): keep what we had
-                detail, action, held = None, self._actions.current(subject_id, now_ms), self._holdings.current(subject_id, now_ms)
-            answers[subject_id] = (action, held, detail)
+                detail = None
+                action, held, worn = (smoother.current(subject_id, now_ms) for smoother in smoothers)
+            answers[subject_id] = (action, held, detail, worn)
         present = {person.subject_id for person in people}
-        self._actions.forget_missing(present, now_ms)
-        self._holdings.forget_missing(present, now_ms)
+        for smoother in smoothers:
+            smoother.forget_missing(present, now_ms)
         return answers
 
     def status(self) -> dict[str, Any]:

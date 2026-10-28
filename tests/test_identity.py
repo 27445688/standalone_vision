@@ -72,6 +72,62 @@ class FusionHoldTests(unittest.TestCase):
         self.assertEqual(switched.entities[0]["name"], "Bob")
 
 
+class TurnedAwayTests(unittest.TestCase):
+    """A recognised person who turns away keeps the name on the tracked body."""
+
+    BOX, HEAD = [0.18, 0.05, 0.56, 0.95], [0.30, 0.12, 0.42, 0.30]
+
+    def fusion(self, **overrides) -> PersonFaceFusion:
+        values = dict(minimum_score=0.4, identity_hold_ms=3000, identity_track_hold_ms=600_000)
+        values.update(overrides)
+        return PersonFaceFusion(**values)
+
+    def test_the_name_stays_on_the_body_while_it_is_tracked(self) -> None:
+        fusion = self.fusion()
+        fusion.update(packet(1, 1000), [face(7, self.HEAD, "Alice")], [body(12, self.BOX)])
+        later = fusion.update(packet(2, 61_000), [], [body(12, self.BOX)])  # a minute with the back turned
+        self.assertEqual((later.entities[0]["name"], later.entities[0]["identity_state"]), ("Alice", "held"))
+
+    def test_the_tracked_name_has_a_time_limit(self) -> None:
+        fusion = self.fusion(identity_track_hold_ms=10_000)
+        fusion.update(packet(1, 1000), [face(7, self.HEAD, "Alice")], [body(12, self.BOX)])
+        self.assertEqual(fusion.update(packet(2, 9000), [], [body(12, self.BOX)]).entities[0]["name"], "Alice")
+        self.assertIsNone(fusion.update(packet(3, 12_000), [], [body(12, self.BOX)]).entities[0]["name"])
+
+    def test_without_a_track_hold_the_name_goes_after_the_short_hold(self) -> None:
+        fusion = self.fusion(identity_track_hold_ms=0)
+        fusion.update(packet(1, 1000), [face(7, self.HEAD, "Alice")], [body(12, self.BOX)])
+        self.assertIsNone(fusion.update(packet(2, 5000), [], [body(12, self.BOX)]).entities[0]["name"])
+
+    def test_bodies_that_overlap_keep_a_name_only_briefly(self) -> None:
+        fusion = self.fusion()
+        alice, bob = body(12, [0.10, 0.05, 0.40, 0.95]), body(20, [0.60, 0.05, 0.90, 0.95])
+        fusion.update(packet(1, 1000), [face(7, [0.20, 0.12, 0.30, 0.30], "Alice")], [alice, bob])
+        crossing = [body(12, [0.30, 0.05, 0.60, 0.95]), body(20, [0.35, 0.05, 0.65, 0.95])]
+        brief = {item["person_track_id"]: item for item in fusion.update(packet(2, 2000), [], crossing).entities}
+        self.assertEqual(brief[12]["name"], "Alice")  # within the short hold
+        later = {item["person_track_id"]: item for item in fusion.update(packet(3, 5000), [], crossing).entities}
+        self.assertIsNone(later[12]["name"])  # who is who is no longer certain
+
+    def test_a_face_recognised_elsewhere_takes_the_name_from_a_turned_away_body(self) -> None:
+        fusion = self.fusion()
+        left, right = body(12, [0.02, 0.03, 0.40, 0.98]), body(20, [0.60, 0.03, 0.98, 0.98])
+        fusion.update(packet(1, 1000), [face(7, [0.15, 0.10, 0.25, 0.25], "Alice")], [left, right])
+        result = fusion.update(packet(2, 9000), [face(8, [0.72, 0.10, 0.82, 0.25], "Alice")], [left, right])
+        entities = {item["person_track_id"]: item for item in result.entities}
+        self.assertIsNone(entities[12]["name"])
+        self.assertEqual(entities[20]["name"], "Alice")
+
+    def test_a_face_still_being_voted_on_keeps_the_tracked_name(self) -> None:
+        fusion = self.fusion()
+        fusion.update(packet(1, 1000), [face(7, self.HEAD, "Alice")], [body(12, self.BOX)])
+        fusion.update(packet(2, 30_000), [], [body(12, self.BOX)])  # back turned for half a minute
+        turning = fusion.update(packet(3, 30_100), [face(9, self.HEAD, state="pending")], [body(12, self.BOX)])
+        self.assertEqual(turning.entities[0]["name"], "Alice")
+        settled = fusion.update(packet(4, 30_600), [face(9, self.HEAD, state="unknown")], [body(12, self.BOX)])
+        self.assertIsNone(settled.entities[0]["name"])  # the face voted: it is not Alice
+
+
 class PreviewIdentityTextTests(unittest.TestCase):
     def test_unrecognised_face_shows_its_closest_match(self) -> None:
         frame = people_frame([person(1, (0, 0, 300, 900), (50, 50, 150, 170), state="unknown")])

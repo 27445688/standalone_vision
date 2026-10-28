@@ -69,7 +69,8 @@ class VisionApi:
     def __init__(self, *, gaze: GazeController, management: FaceManagementService,
                  known_names: Callable[[], list[str]], gallery_people: Callable[[], list[dict[str, Any]]],
                  state: Callable[[], dict[str, Any]], health: Callable[[], dict[str, Any]],
-                 outbox: Callable[[], dict[str, Any]] = dict) -> None:
+                 outbox: Callable[[], dict[str, Any]] = dict,
+                 intent: Callable[[dict[str, Any]], tuple[int, dict[str, Any]]] | None = None) -> None:
         self.gaze = gaze
         self.management = management
         self.known_names = known_names
@@ -77,6 +78,7 @@ class VisionApi:
         self.state = state
         self.health = health
         self.outbox = outbox
+        self.intent = intent
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
 
@@ -121,6 +123,10 @@ class VisionApi:
                                      duration_ms=body.get("duration_ms", 0), known_names=self.known_names())
         if path == "/api/vision/release_gaze":
             return HTTPStatus.OK, self.gaze.release(request_id=request_id)
+        if path == "/api/vision/intent":
+            if self.intent is None:
+                return HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "intent_disabled"}
+            return self.intent(body)
         handlers = {ACTION_PATHS["register_face"]: self.management.enqueue,
                     ACTION_PATHS["delete_face"]: self.management.enqueue_delete,
                     ACTION_PATHS["cancel_register_face"]: self.management.enqueue_cancel}

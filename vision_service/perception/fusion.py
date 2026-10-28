@@ -1,7 +1,15 @@
-"""Associate face tracks with same-frame person tracks; hold identity briefly.
+"""Associate face tracks with same-frame person tracks; hold identity across gaps.
 
 Ported from the v1 Unified runtime. Inputs are plain dicts with ``track_id`` and
-``bbox_norm`` (and ``label`` for people, ``name``/``identity`` for faces).
+``bbox_norm`` (and ``label`` for people, ``name``/``identity``/``identity_state``
+for faces).
+
+A name outlives its face in two ways: briefly (``identity_hold_ms``) whatever
+happens, and - with ``identity_track_hold_ms`` - for as long as the body stays
+tracked on its own, so a recognised person who turns away keeps the name.  The
+long hold ends early when the body overlaps another (who is who is no longer
+certain), when the same name is recognised on another face, or when this
+body's own face settles its vote on someone else or no one.
 """
 
 from __future__ import annotations
@@ -85,6 +93,8 @@ class PersonFaceFusion:
         identity_hold_ms: int = 3000,
         entity_rebind_iou: float = 0.35,
         entity_rebind_margin: float = 0.08,
+        identity_track_hold_ms: int = 0,
+        crowd_iou: float = 0.3,
     ) -> None:
         self.minimum_score = max(0.0, min(1.0, float(minimum_score)))
         self.ambiguity_margin = max(0.0, float(ambiguity_margin))
@@ -97,6 +107,8 @@ class PersonFaceFusion:
         self.identity_hold_ms = max(0, int(identity_hold_ms))
         self.entity_rebind_iou = max(0.0, min(1.0, float(entity_rebind_iou)))
         self.entity_rebind_margin = max(0.0, float(entity_rebind_margin))
+        self.identity_track_hold_ms = max(0, int(identity_track_hold_ms))
+        self.crowd_iou = max(0.0, min(1.0, float(crowd_iou)))
         self._memory: dict[str, dict[str, Any]] = {}
         self._next_entity_id = 1
 
@@ -177,6 +189,25 @@ class PersonFaceFusion:
             memory.get(f"{prefix}_frame_id", -10**9)
         )
         return age_frames > self.identity_hold_frames
+
+    def _tracked_name_fresh(self, packet: "FusionClock", memory: Mapping[str, Any]) -> bool:
+        """Within the long hold for a body whose face is out of sight."""
+        age_ms = packet.captured_at_ms - int(memory.get("last_identity_at_ms", -10**12))
+        return self.identity_track_hold_ms > 0 and age_ms <= self.identity_track_hold_ms
+
+    def _crowded(self, people: list[dict[str, Any]]) -> set[str]:
+        """Keys of people whose box overlaps another person's by ``crowd_iou`` or more."""
+        boxes = [(self._track_key(person), _bbox(person.get("bbox_norm"))) for person in people]
+        crowded: set[str] = set()
+        for index, (key, box) in enumerate(boxes):
+            for other_key, other in boxes[index + 1:]:
+                if box is None or other is None:
+                    continue
+                inter = _intersection(box, other)
+                union = _area(box) + _area(other) - inter
+                if union > 0 and inter / union >= self.crowd_iou:
+                    crowded.update((key, other_key))
+        return crowded
 
     def _bind_person_memories(
         self,
@@ -287,6 +318,8 @@ class PersonFaceFusion:
                 self._memory[person_key].update({"face_track_id": None, "name": None,
                     "identity_confidence": None})
 
+        fresh_names = {name for _score, face, _person in matches.values() for name in (_identity(face)[0],) if name}
+        crowded = self._crowded(people)
         entities: list[dict[str, Any]] = []
         face_links: dict[str, dict[str, Any]] = {}
         person_links: dict[str, dict[str, Any]] = {}
@@ -299,9 +332,11 @@ class PersonFaceFusion:
                 face_key = self._track_key(face)
                 name, confidence = _identity(face)
                 memory = self._memory[person_key]
-                if name is None and memory.get("name") and not self._memory_expired(packet, memory, identity=True):
-                    # The face is visible but its vote is not settled (angle, blur): keep the
-                    # name this person had moments ago instead of dropping it on one bad frame.
+                still_voting = face.get("identity_state") == "pending" and self._tracked_name_fresh(packet, memory)
+                if name is None and memory.get("name") and memory["name"] not in fresh_names and (
+                        not self._memory_expired(packet, memory, identity=True) or still_voting):
+                    # The face is visible but its vote is not settled (angle, blur, or it has just
+                    # turned back): keep the name this person had instead of dropping it.
                     memory["face_track_id"] = face_key
                     name = memory["name"]
                     confidence = _number(memory.get("identity_confidence"))
@@ -321,11 +356,18 @@ class PersonFaceFusion:
                 association_score: float | None = round(score, 6)
             else:
                 memory = self._memory.get(person_key, {})
+                if memory.get("name") in fresh_names:  # recognised on another face right now
+                    memory.update({"face_track_id": None, "name": None, "identity_confidence": None})
                 if not self._memory_expired(packet, memory, identity=True):
                     face_key = str(memory.get("face_track_id") or "") or None
                     name = memory.get("name")
                     confidence = _number(memory.get("identity_confidence"))
                     identity_state = "held" if name else "unknown"
+                elif memory.get("name") and person_key not in crowded and self._tracked_name_fresh(packet, memory):
+                    # Face out of sight (turned away) while the body is tracked on its own.
+                    face_key, name = None, memory["name"]
+                    confidence = _number(memory.get("identity_confidence"))
+                    identity_state = "held"
                 else:
                     memory.update(
                         {

@@ -9,11 +9,14 @@ into speech.  The contract is built for stable parsing:
   expression, and the crops the VLM answered about);
 * positions are enums from the robot's point of view (image left = the robot's
   left) plus the normalised box, with a ready-made Chinese phrase;
-* what a person does and holds comes from a crop of that person only, and
+* what a person does, holds and wears comes from a crop of that person only, and
   negative or unsure answers ("没拿东西", "看不清") are dropped, so a missing
   value means "nothing worth saying", never "nothing there";
 * ``action`` is a label from a fixed vocabulary, smoothed across rounds (see
-  ``actions``); the model's own wording is kept in ``action_detail``.
+  ``actions``); the model's own wording is kept in ``action_detail``;
+* ``changes`` only reports someone who has stayed (or stayed away) for two
+  messages in a row (``PresenceDebounce``), so a person flickering at the
+  detection threshold does not "appear" every other second.
 
 ``description`` is assembled from the same fields: one sentence per person,
 led by that person's label (name, else "一位朋友"/"另一位朋友").
@@ -34,9 +37,46 @@ NEGATIVE = re.compile(r"没(?:有)?(?:拿|明显|什么|看到|动作|东西)|�
 # The surroundings answer sometimes describes the person too ("人物坐桌前", "穿着黑色衣服的人");
 # that belongs to people[], so such clauses are dropped from ``environment``.
 PERSON_CLAUSE = re.compile(r"人物|有人|的人|男人|女人|男子|女子|他|她|戴着?|穿着?|坐(?:在|着)|站(?:在|着)|专注|^人")
-ANSWER_LABEL = re.compile(r"^(?:在做|做|动作)\s*[：:]\s*")
-HOLDING_SPLIT = re.compile(r"(?:拿着|手里)\s*[：:]")
+ANSWER_LABELS = re.compile(r"(在做|做|动作|拿着|手里|穿着|衣着|衣服)\s*[：:]")
+ANSWER_FIELDS = {"在做": "action", "做": "action", "动作": "action", "拿着": "holding", "手里": "holding",
+                 "穿着": "clothing", "衣着": "clothing", "衣服": "clothing"}
 ITEM_COLOUR = re.compile(r"^(?P<item>[^，,、]+)[，,、]\s*(?P<colour>[一-龥]{1,3}色)$")
+
+
+class PresenceDebounce:
+    """appeared/left once ``rounds`` messages in a row agree; the first message is the starting state."""
+
+    def __init__(self, rounds: int = 2) -> None:
+        self.rounds = max(1, rounds)
+        self.present: dict[str, str] | None = None  # announced subject_id -> label
+        self._seen: dict[str, int] = {}
+        self._missing: dict[str, int] = {}
+
+    def update(self, current: dict[str, str]) -> list[dict[str, Any]]:
+        if self.present is None:
+            self.present = dict(current)
+            return []
+        changes: list[dict[str, Any]] = []
+        for subject_id, label in current.items():
+            self._missing.pop(subject_id, None)
+            if subject_id in self.present:
+                self.present[subject_id] = label
+                continue
+            self._seen[subject_id] = self._seen.get(subject_id, 0) + 1
+            if self._seen[subject_id] >= self.rounds:
+                del self._seen[subject_id]
+                self.present[subject_id] = label
+                changes.append({"type": "appeared", "subject_id": subject_id, "label": label})
+        for subject_id in [key for key in self._seen if key not in current]:
+            del self._seen[subject_id]
+        for subject_id, label in list(self.present.items()):
+            if subject_id in current:
+                continue
+            self._missing[subject_id] = self._missing.get(subject_id, 0) + 1
+            if self._missing[subject_id] >= self.rounds:
+                del self.present[subject_id], self._missing[subject_id]
+                changes.append({"type": "left", "subject_id": subject_id, "label": label})
+        return changes
 
 
 def keep_positive(text: str) -> str:
@@ -51,15 +91,23 @@ def scene_only(text: str) -> str:
     return "，".join(clause for clause in clauses if clause and not PERSON_CLAUSE.search(clause))
 
 
-def parse_person_answer(text: str) -> tuple[str | None, str | None]:
-    """'在做：坐着看电脑 拿着：手机，黑色' -> ('坐着看电脑', '黑色的手机')."""
-    parts = HOLDING_SPLIT.split(text or "", maxsplit=1)
-    action = keep_positive(ANSWER_LABEL.sub("", parts[0].strip()))
-    holding = keep_positive(parts[1]) if len(parts) > 1 else ""
+def parse_person_answer(text: str) -> tuple[str | None, str | None, str | None]:
+    """'在做：坐着看电脑 拿着：手机，黑色 穿着：黑色外套' -> ('坐着看电脑', '黑色的手机', '黑色外套').
+
+    Lines may come in any order or squeezed together; text before the first label is the action.
+    """
+    parts = ANSWER_LABELS.split(text or "")
+    fields = {"action": parts[0]}
+    for label, value in zip(parts[1::2], parts[2::2]):
+        field = ANSWER_FIELDS[label]
+        fields[field] = value if field not in fields or not fields[field].strip() else fields[field]
+    action = keep_positive(fields.get("action", "").strip())
+    holding = keep_positive(fields.get("holding", ""))
     match = ITEM_COLOUR.match(holding)
     if match:
         holding = f"{match['colour']}的{match['item']}"
-    return action or None, holding or None
+    clothing = re.sub(r"^穿着?", "", keep_positive(fields.get("clothing", "")))
+    return action or None, holding or None, clothing or None
 
 
 def person_region(person: Person, width: int, height: int) -> Box | None:
@@ -138,7 +186,7 @@ def build_observations(snapshot: PeopleFrame, people: list[Person], *,
     for person in people:
         label, name = labels[person.subject_id]
         box = person_region(person, width, height)
-        action, holding, detail = (tuple(answers.get(person.subject_id, ())) + (None, None, None))[:3]
+        action, holding, detail, clothing = (tuple(answers.get(person.subject_id, ())) + (None,) * 4)[:4]
         rows.append({
             "subject_id": person.subject_id,
             "label": label,
@@ -150,6 +198,7 @@ def build_observations(snapshot: PeopleFrame, people: list[Person], *,
             "action": action,
             "action_detail": detail,
             "holding": holding,
+            "clothing": clothing,
             "expression": expressions.get(person.subject_id),
             "is_gaze_target": person.subject_id == looking_at,
         })
@@ -176,6 +225,8 @@ def compose_description(observations: dict[str, Any], max_chars: int = 240) -> s
     sentences = [f"{change['label']}刚出现。" for change in observations["changes"] if change["type"] == "appeared"]
     for row in observations["people"]:
         parts = [row["label"] + (row["position"]["text"] if row["position"] else "")]
+        if row["clothing"]:
+            parts.append(f"穿{row['clothing']}")
         if row["action"]:
             parts.append(row["action"])
         if row["holding"]:

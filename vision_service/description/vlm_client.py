@@ -33,6 +33,19 @@ def clean_text(value: str, max_chars: int) -> str:
     return text[:max_chars].rstrip("，,；; ")
 
 
+def encode_jpeg(cv2: Any, image: Any, max_edge: int, quality: int) -> str:
+    """A ``data:image/jpeg;base64,...`` URL of ``image`` with its long edge at most ``max_edge``."""
+    height, width = image.shape[:2]
+    scale = min(1.0, max_edge / max(1, width, height))
+    if scale < 1.0:
+        image = cv2.resize(image, (max(1, round(width * scale)), max(1, round(height * scale))),
+                           interpolation=cv2.INTER_AREA)
+    ok, encoded = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        raise VLMError("JPEG encoding failed")
+    return "data:image/jpeg;base64," + base64.b64encode(np.asarray(encoded).tobytes()).decode("ascii")
+
+
 class LMStudioClient:
     def __init__(self, cv2_module: Any, chat_url: str, model: str, *, api_token: str = "",
                  timeout_s: float = 8.0, jpeg_quality: int = 80) -> None:
@@ -54,15 +67,7 @@ class LMStudioClient:
         return headers
 
     def encode(self, image: Any, max_edge: int) -> str:
-        height, width = image.shape[:2]
-        scale = min(1.0, max_edge / max(1, width, height))
-        if scale < 1.0:
-            image = self.cv2.resize(image, (max(1, round(width * scale)), max(1, round(height * scale))),
-                                    interpolation=self.cv2.INTER_AREA)
-        ok, encoded = self.cv2.imencode(".jpg", image, [int(self.cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality])
-        if not ok:
-            raise VLMError("JPEG encoding failed")
-        return "data:image/jpeg;base64," + base64.b64encode(np.asarray(encoded).tobytes()).decode("ascii")
+        return encode_jpeg(self.cv2, image, max_edge, self.jpeg_quality)
 
     def _request(self, method: str, url: str, body: dict[str, Any] | None = None,
                  timeout: float | None = None) -> dict[str, Any]:
@@ -91,7 +96,8 @@ class LMStudioClient:
         return {"model": self.model, "loaded_instances": len(model.get("loaded_instances") or [])}
 
     def ask(self, prompt: str, image: Any, *, max_edge: int, max_tokens: int = 128,
-            max_chars: int = 240) -> tuple[str, dict[str, Any]]:
+            max_chars: int = 240, timeout_s: float | None = None) -> tuple[str, dict[str, Any]]:
+        """``timeout_s`` overrides the client's timeout for this call (a caller with a deadline)."""
         started = time.perf_counter()
         body = {
             "model": self.model,
@@ -102,7 +108,7 @@ class LMStudioClient:
             "input": [{"type": "text", "content": prompt},
                       {"type": "image", "data_url": self.encode(image, max_edge)}],
         }
-        payload = self._request("POST", self.chat_url, body)
+        payload = self._request("POST", self.chat_url, body, timeout=timeout_s)
         message = next((item.get("content") for item in payload.get("output") or []
                         if isinstance(item, dict) and item.get("type") == "message"), "")
         text = clean_text(message, max_chars)

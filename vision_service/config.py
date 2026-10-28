@@ -144,6 +144,15 @@ class LMStudioConfig:
 
 
 @dataclass(frozen=True)
+class CloudVLMConfig:
+    """Alibaba Cloud Model Studio (百炼), OpenAI-compatible; the key only ever comes from the environment."""
+
+    url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+    model: str = "qwen3.8-flash"
+    api_key_env: str = "DASHSCOPE_API_KEY"
+
+
+@dataclass(frozen=True)
 class HttpConfig:
     host: str = "0.0.0.0"
 
@@ -156,6 +165,7 @@ class DeploymentFile:
     robots: dict[str, RobotProfile]
     livekit: LiveKitConfig
     lm_studio: LMStudioConfig
+    cloud_vlm: CloudVLMConfig = field(default_factory=CloudVLMConfig)
     http: HttpConfig = field(default_factory=HttpConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
 
@@ -172,6 +182,7 @@ class Deployment:
     lm_studio: LMStudioConfig
     http: HttpConfig
     camera: CameraConfig
+    cloud_vlm: CloudVLMConfig = field(default_factory=CloudVLMConfig)
 
     def room_url(self, channel: str) -> str:
         if channel not in self.channels:
@@ -200,10 +211,11 @@ def load_deployment(path: Path | str = DEFAULT_DEPLOYMENT, robot_id: str | None 
     for name, url in (("room_server.url", data.room_server.url), ("livekit.url", data.livekit.url)):
         if not url.lower().startswith(("ws://", "wss://")):
             raise ConfigError(f"{path.name}.{name} must start with ws:// or wss://")
-    if not data.lm_studio.url.lower().startswith(("http://", "https://")):
-        raise ConfigError(f"{path.name}.lm_studio.url must start with http:// or https://")
+    for name, url in (("lm_studio.url", data.lm_studio.url), ("cloud_vlm.url", data.cloud_vlm.url)):
+        if not url.lower().startswith(("http://", "https://")):
+            raise ConfigError(f"{path.name}.{name} must start with http:// or https://")
     return Deployment(selected, profile, data.room_server.url, dict(data.channels), data.livekit,
-                      data.lm_studio, data.http, camera)
+                      data.lm_studio, data.http, camera, data.cloud_vlm)
 
 
 def _dataclass_dict(value: Any) -> dict[str, Any]:
@@ -219,10 +231,10 @@ class AnalysisConfig:
 
 @dataclass(frozen=True)
 class PersonDetectorConfig:
-    model: str = "models/yolo26n.pt"
+    model: str = "models/yolo26s.pt"  # n at 640 missed people turned away or far back; s at 960 finds them
     device: str = "auto"
-    confidence: float = 0.35
-    image_size: int = 640
+    confidence: float = 0.4  # s at 960: people score >= 0.44, false hits <= 0.33 on the office frames
+    image_size: int = 960
     tracker: str = "bytetrack.yaml"
     object_classes: list[str] = field(default_factory=list)
     object_min_confidence: float = 0.4
@@ -257,6 +269,8 @@ class FusionConfig:
     identity_hold_ms: int = 3000
     entity_rebind_iou: float = 0.35
     entity_rebind_margin: float = 0.08
+    identity_track_hold_ms: int = 600000  # a turned-away person keeps the name while the body is tracked alone
+    crowd_iou: float = 0.3                # bodies overlapping this much fall back to identity_hold_ms
 
 
 @dataclass(frozen=True)
@@ -293,8 +307,62 @@ class DescriptionConfig:
     max_description_chars: int = 240
     include_identity: bool = False
     mention_names: bool = True  # label recognised people by name in the description and observations
-    environment_prompt: str = '不要管人。用不超过20个字的名词短语说说这是什么地方、有哪些显眼的东西，不要写完整句子。'
-    person_prompt: str = '看这个人，只回答两行：\n在做：（不超过12个字）\n拿着：（手里的东西和颜色；看不到手或没拿东西写“无”）'
+    environment_prompt: str = '不要管人。用不超过20个字的名词短语说说这是什么地方、有哪些的东西，并且东西的方位分别都是哪里，不要写完整句子。'
+    person_prompt: str = '看这个人，只回答三行：\n在做：（不超过12个字）\n拿着：（手里的东西和颜色；看不到手或没拿东西写“无”）\n穿着：（衣服的颜色和款式，不超过12个字）'
+
+
+INTENT_SYSTEM_PROMPT = "你是机器人的视觉描述模块。根据摄像头画面和用户的问题，写一段交给另一个模型的画面事实。"
+INTENT_PROMPT = (
+    "用户问：“{question}”\n"
+    "{context}"
+    "要求：\n"
+    "1. 围绕问题写：问方向或周围，就写那片画面里主要的人和物，写清颜色、数量、相对位置（左中右、远近）和看得清的文字；"
+    "问手里拿的东西，就重点写手里的东西。\n"
+    "2. 只写看得见的，看不清就写看不清，不猜不编。\n"
+    "3. 不判断身份，不推测情绪、意图、职业和隐私。\n"
+    "4. 不用第一人称，不写“我看到”，不加建议或评论。\n"
+    "5. 一段话，60到150字。")
+INTENT_MARKS_PROMPT = (
+    "6. 画面里有些人被紫色方框和数字标出，方框和数字是后加的标注，不是画面内容，不要描述它们。"
+    "写到被标出的人时，在第一次提到他的地方后面紧跟【编号】，例如“穿黑衣服的男子【1】”；没被标出的人照常写，不加编号。")
+INTENT_LOCAL_PROMPT = ("用户问：“{question}”\n{context}"
+                       "用一段话回答画面里有什么：主要的人和东西、颜色、位置。只写看得见的，不猜，不用“我”，不超过80个字。")
+
+
+@dataclass(frozen=True)
+class IntentCloudConfig:
+    image_max_edge: int = 1280
+    jpeg_quality: int = 85
+    max_tokens: int = 300
+    temperature: float = 0.2
+
+
+@dataclass(frozen=True)
+class IntentLocalConfig:
+    image_max_edge: int = 768
+    max_tokens: int = 60
+
+
+@dataclass(frozen=True)
+class IntentConfig:
+    """Answers to the brain's ``vision.intent`` on ``reb_main`` (see ``vision_service.intent``)."""
+
+    enabled: bool = True
+    latest_frame_max_age_ms: int = 500  # fresh_frame=false: newest frame, at most this old
+    fresh_frame_delay_ms: int = 0       # fresh_frame=true: frame received at least this long after the request
+    frame_wait_reserve_ms: int = 1000   # stop waiting for a frame this long before the deadline
+    cloud_first_token_ms: int = 1500    # no first word from the cloud by then: give up on it
+    local_fallback_min_ms: int = 2500   # try the local model after a cloud failure only with this much time left
+    send_margin_ms: int = 150           # answer this long before deadline_ms
+    mention_names: bool = True          # bind recognised people's names into the description
+    max_marks: int = 6
+    max_description_chars: int = 300
+    cloud: IntentCloudConfig = field(default_factory=IntentCloudConfig)
+    local: IntentLocalConfig = field(default_factory=IntentLocalConfig)
+    system_prompt: str = INTENT_SYSTEM_PROMPT
+    prompt: str = INTENT_PROMPT
+    marks_prompt: str = INTENT_MARKS_PROMPT
+    local_prompt: str = INTENT_LOCAL_PROMPT
 
 
 @dataclass(frozen=True)
@@ -343,6 +411,7 @@ class VisionConfig:
     expression: dict[str, Any] = field(default_factory=dict)
     gesture: GestureConfig = field(default_factory=GestureConfig)
     description: DescriptionConfig = field(default_factory=DescriptionConfig)
+    intent: IntentConfig = field(default_factory=IntentConfig)
     gallery: GalleryConfig = field(default_factory=GalleryConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
     preview: PreviewConfig = field(default_factory=PreviewConfig)

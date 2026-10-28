@@ -35,6 +35,7 @@ ACTION_RULES: tuple[tuple[str, str], ...] = (
 ACTIONS = tuple(label for label, _pattern in ACTION_RULES)
 _COMPILED = tuple((label, re.compile(pattern)) for label, pattern in ACTION_RULES)
 _COLOUR = re.compile(r"[一-龥]{1,3}色的?")
+_CLOTHING_COLOUR = re.compile(r"[黑白灰红橙黄绿青蓝紫粉棕褐咖米卡藏银金深浅]色")
 
 
 def canonical_action(text: str | None) -> str | None:
@@ -47,6 +48,11 @@ def canonical_action(text: str | None) -> str | None:
 def holding_key(text: str) -> str:
     """'黑色的手机' and '手机' are the same thing held."""
     return _COLOUR.sub("", text)
+
+
+def clothing_key(text: str) -> str:
+    """'黑色外套' and '黑色上衣' are the same clothes: compare the colours, else the words."""
+    return "".join(sorted(set(_CLOTHING_COLOUR.findall(text)))) or text
 
 
 @dataclass(slots=True)

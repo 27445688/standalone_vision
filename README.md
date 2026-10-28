@@ -4,7 +4,8 @@
 
 1. **画面里每个人的坐标**（人体框、人脸框、稳定编号、认出的姓名），每帧一条；
 2. **注视目标**：默认看最大的脸，大脑可以通过 HTTP 指定“看张三”；
-3. **画面观察**：结构化的 `observations`（每个人的称呼、位置、在做什么、手里拿着什么、表情、是否被注视，以及环境、物品、变化）和逐人一句的 `description`，全部来自**同一帧**，按大脑的 `visualllm` v2 格式发送，由大脑侧大模型二次生成口语。
+3. **画面观察**：结构化的 `observations`（每个人的称呼、位置、穿着、在做什么、手里拿着什么、表情、是否被注视，以及环境、物品、变化）和逐人一句的 `description`，全部来自**同一帧**，按大脑的 `visualllm` v2 格式每秒发送，由大脑侧大模型二次生成口语；
+4. **视觉意图**：用户说“你看看左边有什么”时，大脑在 `reb_main` 发 `vision.intent`，视觉端取一帧合格画面，用阿里云 `qwen3.8-flash`（或本地模型）写一段细致的描述，认出的人带上姓名，发回 `reb_main`。
 
 大脑（AnnieHarbor）负责听懂用户、对话和决定意图；本服务只做视觉，不接 ASR、不接对话 LLM。v1 代码保留在 `v1-baseline` 标签。
 
@@ -18,6 +19,7 @@ flowchart LR
     SRC --> PER[感知流水线<br/>YOLO人体+跟踪 → 同帧人脸ROI → 识别 → 关联]
     PER --> GAZE[注视控制<br/>默认最大脸 / look_at锁定]
     PER --> DESC[描述服务<br/>同帧快照 → LM Studio]
+    PER --> INT[视觉意图<br/>按需取一帧 → 阿里云 / 本地]
     GAZE --> OUT1[vision.people + 兼容人脸/手势]
     DESC --> OUT2[visualllm v2]
     OUT1 --> R1[(roomvN/reb_visualdata)]
@@ -25,6 +27,9 @@ flowchart LR
     BRAIN[大脑 AnnieHarbor] -- HTTP look_at / 人脸管理 --> API[HTTP API]
     API --> GAZE
     LM[(LM Studio<br/>minicpm-v-4.6@f16)] <--> DESC
+    R3[(roomvN/reb_main)] -- vision.intent --> INT
+    INT -- vision.intent.result --> R3
+    ALI[(阿里云百炼<br/>qwen3.8-flash)] <--> INT
 ```
 
 详见[架构说明](docs/架构说明.md)。
@@ -49,9 +54,10 @@ scripts\check_windows.bat
 - 换机器人：在脚本后加机器人名，例如 `scripts\start_stream.bat B`（读取 `config\deployment.json` 中的 `robots.B`）。
 - 无人值守：`scripts\start_supervised_windows.bat`（拉流模式，自动重启），日志在 `runtime_state\<机器人>\logs`；控制台提示当前状态（例如“没人推流”），关闭预览窗口即全部停止。
 - 停止：`scripts\stop_windows.bat` 停掉本机所有视觉服务（含无人值守的监督进程）；同一台机器人只能运行一个实例，端口被占用时启动会直接报错。
+- 视觉意图用阿里云模型：先在视觉主机上 `setx DASHSCOPE_API_KEY "sk-…"` 并重开命令行窗口（见[部署运维](docs/部署运维.md)）；没设置时自动改用本地模型。
 - 机器人画面需要由摄像头所在电脑推到 LiveKit：那台执行 `scripts\setup_windows.bat camera`，再运行 `.venv\Scripts\python.exe -m camera_sender --robot A`。
 
-启动后用浏览器打开 `http://<视觉主机>:8766/`（机器人 B 为 8767），能实时看到发往两个房间的每类消息：连接状态、画面描述、人员坐标示意图、注视人脸、手势，以及每类最近 20 条原始 JSON。
+启动后用浏览器打开 `http://<视觉主机>:8766/`（机器人 B 为 8767），能实时看到发往各房间的每类消息：连接状态、画面描述、人员坐标示意图、注视人脸、手势、视觉意图结果，以及每类最近 20 条原始 JSON。
 
 部署细节见[部署运维](docs/部署运维.md)。
 
@@ -93,7 +99,7 @@ scripts\check_windows.bat
 python -m unittest discover -s tests -t .
 ```
 
-共 182 项（2026-10-20，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、发布器、帧源、HTTP、感知流水线、主循环与预览、人脸库生命周期、表情、手势、推流参数、监督进程，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
+共 243 项（2026-10-28，macOS CPU）：配置、命令行与模型清单、注视、消息与事实、描述服务、视觉意图（协议、编号框与人名绑定、阿里云客户端、取帧/截止/降级/抢占）、发布器、帧源、HTTP、感知流水线与身份保持、主循环与预览、人脸库生命周期、表情、手势、推流参数、监督进程，另有一项真实模型端到端测试（依赖缺失时自动跳过）。Windows 上已跑通安装和自检（YOLO 在 `cuda:0`）；尚未在真实摄像头、真实 Room 上验证。
 
 ## 文档
 

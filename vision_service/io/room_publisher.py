@@ -5,6 +5,10 @@ fresh, so each key holds one slot that newer messages overwrite.  Sending is
 woken by ``publish`` instead of polling.  The connection reconnects with
 exponential backoff; nothing is persisted across restarts.  The last few sent
 messages per key are kept in memory for the local viewer (``outbox``).
+
+Rooms echo every message on a channel to everyone connected to it.  Channels we
+only write to just drain that echo; with ``on_message`` each incoming text is
+handed over (on the publisher's thread, so the handler must return quickly).
 """
 
 from __future__ import annotations
@@ -31,10 +35,12 @@ def _default_connect(url: str) -> Any:
 class RoomPublisher:
     def __init__(self, url: str, *, name: str = "room",
                  connect: Callable[[str], Any] = _default_connect,
-                 min_backoff_s: float = 1.0, max_backoff_s: float = 10.0) -> None:
+                 min_backoff_s: float = 1.0, max_backoff_s: float = 10.0,
+                 on_message: Callable[[str], None] | None = None) -> None:
         self.url = url
         self.name = name
         self._connect = connect
+        self._on_message = on_message
         self.min_backoff_s = min_backoff_s
         self.max_backoff_s = max_backoff_s
         self._slots: OrderedDict[str, tuple[dict[str, Any], int | None]] = OrderedDict()
@@ -176,7 +182,13 @@ class RoomPublisher:
         with self._lock:
             return not self._slots
 
-    @staticmethod
-    async def _drain(websocket: Any) -> None:
-        async for _message in websocket:  # Rooms echo traffic; keep the receive buffer empty
-            pass
+    async def _drain(self, websocket: Any) -> None:
+        async for message in websocket:  # read everything, so the echo never fills the receive buffer
+            if self._on_message is None:
+                continue
+            if isinstance(message, bytes):
+                message = message.decode("utf-8", errors="replace")
+            try:
+                self._on_message(message)
+            except Exception:  # a bad message must not drop the connection
+                logger.exception("room %s: incoming message handler failed", self.name)

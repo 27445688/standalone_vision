@@ -51,6 +51,21 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.api.handle("GET", "/api/vision/state")[0], 200)
         self.assertEqual(self.api.handle("GET", "/api/face/people")[0], 200)
 
+    def test_intent_requests_go_to_the_intent_handler(self) -> None:
+        calls = []
+
+        def ask(body):
+            calls.append(body)
+            return 200, {"ok": True, "status": "ok", "description": "左边是白墙。"}
+
+        api = VisionApi(gaze=self.gaze, management=self.management, known_names=list, gallery_people=list,
+                        state=dict, health=dict, intent=ask)
+        status, reply = api.handle("POST", "/api/vision/intent", {"question": "你看到了什么"})
+        self.assertEqual((status, reply["description"]), (200, "左边是白墙。"))
+        self.assertEqual(calls, [{"question": "你看到了什么"}])
+        status, reply = self.api.handle("POST", "/api/vision/intent", {"question": "你看到了什么"})
+        self.assertEqual((status, reply["error"]), (503, "intent_disabled"))
+
     def test_outbox(self) -> None:
         status, reply = self.api.handle("GET", "/api/vision/outbox")
         self.assertEqual((status, reply["robot"]), (200, "A"))

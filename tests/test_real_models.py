@@ -21,7 +21,7 @@ from vision_service.config import project_path
 
 ROOT = Path(__file__).resolve().parents[1]
 NEEDED_MODULES = ("ultralytics", "matplotlib", "skimage", "sklearn", "mediapipe")
-NEEDED_FILES = ("models/yolo26n.pt", "models/face/face_detection_yunet_2023mar.onnx",
+NEEDED_FILES = ("models/yolo26s.pt", "models/face/face_detection_yunet_2023mar.onnx",
                 "models/face/face_recognition_sface_2021dec.onnx", "models/gesture_recognizer.task",
                 "models/emotieff/enet_b2_7.onnx")
 AVAILABLE = (all(importlib.util.find_spec(name) for name in NEEDED_MODULES)

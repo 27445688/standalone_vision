@@ -30,7 +30,15 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(loaded.robot_id, "A")
         self.assertEqual(loaded.room_url("perception"), "ws://192.168.1.47:8090/robot/roomv2/reb_visualdata")
         self.assertEqual(loaded.room_url("description"), "ws://192.168.1.47:8090/robot/roomv2/reb_visualllm")
-        load_vision()
+        self.assertEqual(loaded.room_url("main"), "ws://192.168.1.47:8090/robot/roomv2/reb_main")
+        cloud = loaded.cloud_vlm
+        self.assertEqual((cloud.url, cloud.model, cloud.api_key_env),
+                         ("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen3.8-flash",
+                          "DASHSCOPE_API_KEY"))
+        vision = load_vision()
+        self.assertTrue(vision.intent.enabled)
+        # a recognised person who turns away keeps the name far longer than a face blink
+        self.assertGreaterEqual(vision.fusion.identity_track_hold_ms, 60 * vision.fusion.identity_hold_ms)
 
     def test_room_comes_from_the_selected_robot(self) -> None:
         self.assertEqual(load_deployment(robot_id="B").room_url("description"),
@@ -58,6 +66,7 @@ class DeploymentTests(unittest.TestCase):
             deployment(robot="Z"),
             deployment(room_server={"url": "http://x"}),
             deployment(channels={"perception": "reb_visualdata"}),
+            deployment(cloud_vlm={"url": "dashscope.aliyuncs.com", "model": "qwen3.8-flash"}),
         ]
         with tempfile.TemporaryDirectory() as directory:
             for index, value in enumerate(cases):

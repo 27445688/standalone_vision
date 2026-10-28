@@ -22,6 +22,25 @@ class CliTests(unittest.TestCase):
         self.assertEqual(changed.camera.device_index, deployment.camera.device_index)
 
 
+class IntentChannelTests(unittest.TestCase):
+    def test_vision_intent_needs_the_main_channel_before_anything_starts(self) -> None:
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from vision_service.config import DEFAULT_DEPLOYMENT
+
+        value = json.loads(Path(DEFAULT_DEPLOYMENT).read_text(encoding="utf-8"))
+        del value["channels"]["main"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "deployment.json"
+            path.write_text(json.dumps(value), encoding="utf-8")
+            with self.assertLogs("config", "ERROR") as logs:
+                self.assertEqual(cli.main(["--deployment", str(path), "--check"]), 2)
+        self.assertIn("main", logs.output[0])
+        self.assertIn("reb_main", logs.output[0])
+
+
 class PortInUseTests(unittest.TestCase):
     def test_a_busy_http_port_stops_before_loading_anything(self) -> None:
         from unittest import mock
@@ -35,7 +54,7 @@ class PortInUseTests(unittest.TestCase):
 class DownloadModelsTests(unittest.TestCase):
     def test_every_required_model_has_a_download_source(self) -> None:
         names = {path.name for path, _sha in download_models.required_files()}
-        self.assertIn("yolo26n.pt", names)
+        self.assertIn("yolo26s.pt", names)
         self.assertLessEqual(names, set(download_models.SOURCES))
 
 

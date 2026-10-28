@@ -3,12 +3,16 @@ from __future__ import annotations
 import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import cv2
+import numpy as np
 
 from tests.helpers import people_frame, person
 from vision_service.config import DescriptionConfig
 from vision_service.description.facts import validate_facts
 from vision_service.description.service import DescriptionService
-from vision_service.description.vlm_client import LMStudioClient, clean_text
+from vision_service.description.vlm_client import LMStudioClient, VLMError, clean_text
 
 
 class Clock:
@@ -110,6 +114,39 @@ class DescriptionServiceTests(unittest.TestCase):
         # one stray "看手机" does not flip it; two in a row do
         self.assertEqual(labels, ["看电脑", "看电脑", "看电脑", "看电脑", "看电脑", "看手机"])
 
+    def test_clothing_is_reported_and_only_a_new_colour_needs_two_rounds(self) -> None:
+        clock = Clock()
+        replies = iter(["在做：站着 穿着：黑色外套", "在做：站着 穿着：黑色上衣", "在做：站着 穿着：白色T恤",
+                        "在做：站着 穿着：黑色外套"])
+
+        class Sequence(FakeClient):
+            def ask(self, prompt, image, *, max_edge, max_tokens=128, max_chars=240):
+                return ("办公室", {}) if prompt == "SCENE" else (next(replies), {})
+
+        service = self.make(Sequence(), clock)
+        worn = []
+        for _round in range(4):
+            clock.now += 1000
+            service.offer(people_frame([person(3, (100, 100, 500, 1000))], timestamp_ms=clock.now))
+            wait_idle(service)
+            worn.append(service.tick()["observations"]["people"][0]["clothing"])
+        # the same colour in other words is the same clothes; one stray colour does not flip it
+        self.assertEqual(worn, ["黑色外套", "黑色上衣", "黑色上衣", "黑色外套"])
+
+    def test_people_must_stay_two_rounds_to_appear_or_leave(self) -> None:
+        clock = Clock()
+        service = self.make(None, clock, enabled=False)
+        a, b = person(1, (0, 0, 300, 900)), person(2, (1500, 0, 1800, 900))
+        changes, sentences = [], []
+        for people in ([a], [a, b], [a], [a, b], [a, b], [a], [a]):
+            service.offer(people_frame(people, timestamp_ms=clock.now))
+            message = service.tick()
+            changes.append([(item["type"], item["subject_id"]) for item in message["observations"]["changes"]])
+            sentences.append("刚出现" in message["description"])
+            clock.now += 1000
+        self.assertEqual(changes, [[], [], [], [], [("appeared", "person_2")], [], [("left", "person_2")]])
+        self.assertEqual(sentences, [False, False, False, False, True, False, False])
+
     def test_vlm_failure_falls_back_to_perception_facts(self) -> None:
         clock = Clock()
         service = self.make(FakeClient(fail=True), clock)
@@ -147,6 +184,26 @@ class DescriptionServiceTests(unittest.TestCase):
             client = LMStudioClient(None, url, "minicpm-v-4.6@f16")
             self.assertEqual(client.chat_url, "http://192.168.1.47:1234/api/v1/chat")
             self.assertEqual(client.models_url, "http://192.168.1.47:1234/api/v1/models")
+
+    def test_a_call_can_carry_a_shorter_timeout_than_the_client(self) -> None:
+        class SlowHandler(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                time.sleep(1.5)
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_args) -> None:
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), SlowHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = LMStudioClient(cv2, f"http://127.0.0.1:{server.server_address[1]}", "m", timeout_s=8.0)
+        started = time.monotonic()
+        with self.assertRaises(VLMError):
+            client.ask("P", np.zeros((8, 8, 3), np.uint8), max_edge=64, timeout_s=0.3)
+        self.assertLess(time.monotonic() - started, 1.2)
 
     def test_clean_text(self) -> None:
         self.assertEqual(clean_text("<think>x</think>画面：一人 站 在 门口", 240), "一人站在门口")

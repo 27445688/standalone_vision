@@ -45,7 +45,9 @@ def host_body(face: Box, bodies: list[Person]) -> Person | None:
 def unique_names(people: list[Person]) -> list[Person]:
     """One name per frame: when several people carry the same name, only the best match keeps it.
 
-    The others become ``pending``; the vote on their own face decides later.
+    A visible face beats a name held on a turned-away body; then the closer match
+    and the larger face win.  The others become ``pending``; the vote on their own
+    face decides later.
     """
     holders: dict[str, list[int]] = defaultdict(list)
     for index, person in enumerate(people):
@@ -55,7 +57,8 @@ def unique_names(people: list[Person]) -> list[Person]:
     for indices in holders.values():
         if len(indices) < 2:
             continue
-        keep = max(indices, key=lambda index: (people[index].identity_confidence or -1.0,
+        keep = max(indices, key=lambda index: (people[index].face is not None,
+                                               people[index].identity_confidence or -1.0,
                                                people[index].face.box.area if people[index].face else 0.0))
         for index in indices:
             if index != keep:
@@ -119,9 +122,10 @@ class PerceptionPipeline:
         live_faces = {track.track_id: track for track in self._face_tracks if track.state == "tracked"}
         face_rows = []
         for track in live_faces.values():
-            name, _state, confidence = self._identity(track)
+            name, state, confidence = self._identity(track)
             face_rows.append({"track_id": track.track_id, "bbox_norm": Box.from_xyxy(track.bbox).normalized(width, height),
-                              "name": name, "identity": {"name": name, "confidence": confidence}})
+                              "name": name, "identity_state": state,
+                              "identity": {"name": name, "confidence": confidence}})
         person_rows = [{"track_id": item.track_id, "label": "person", "bbox_norm": item.box.normalized(width, height)}
                        for item in people]
         links = self.fusion.update(FusionClock(frame.frame_id, frame.timestamp_ms), face_rows, person_rows)

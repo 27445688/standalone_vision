@@ -19,6 +19,7 @@ class FakeSocket:
     def __init__(self, server: "FakeServer") -> None:
         self.server = server
         self.closed = asyncio.Event()
+        self.incoming = list(server.incoming)
 
     async def send(self, text: str) -> None:
         if self.server.fail_next_send:
@@ -31,13 +32,16 @@ class FakeSocket:
         return self
 
     async def __anext__(self):
+        if self.incoming:
+            return self.incoming.pop(0)
         await self.closed.wait()
         raise StopAsyncIteration
 
 
 class FakeServer:
-    def __init__(self, refuse: int = 0) -> None:
+    def __init__(self, refuse: int = 0, incoming: tuple = ()) -> None:
         self.received: list[dict] = []
+        self.incoming = list(incoming)
         self.refuse = refuse
         self.connections = 0
         self.fail_next_send = False
@@ -110,6 +114,34 @@ class RoomPublisherTests(unittest.TestCase):
             publisher.publish("people", {"n": n})
             time.sleep(0.01)
         self.assertLessEqual(server.connections, 2)
+
+    def test_incoming_messages_reach_the_handler(self) -> None:
+        server = FakeServer(incoming=('{"type": "vision.intent"}', '{"type": "asr"}'.encode()))
+        received: list[str] = []
+        publisher = RoomPublisher("ws://test", connect=server.connect, min_backoff_s=0.05, max_backoff_s=0.1,
+                                  on_message=received.append)
+        self.addCleanup(publisher.close)
+        publisher.start()
+        self.assertTrue(wait_until(lambda: len(received) == 2))
+        self.assertEqual(received, ['{"type": "vision.intent"}', '{"type": "asr"}'])
+
+    def test_a_failing_handler_keeps_the_connection(self) -> None:
+        server = FakeServer(incoming=("boom", "fine"))
+        seen: list[str] = []
+
+        def handler(text: str) -> None:
+            seen.append(text)
+            if text == "boom":
+                raise ValueError("bad message")
+
+        publisher = RoomPublisher("ws://test", connect=server.connect, min_backoff_s=0.05, max_backoff_s=0.1,
+                                  on_message=handler)
+        self.addCleanup(publisher.close)
+        publisher.start()
+        self.assertTrue(wait_until(lambda: seen == ["boom", "fine"]))
+        publisher.publish("result", {"ok": True})
+        self.assertTrue(wait_until(lambda: server.received == [{"ok": True}]))
+        self.assertEqual(server.connections, 1)
 
     def test_expired_messages_are_dropped(self) -> None:
         server = FakeServer()

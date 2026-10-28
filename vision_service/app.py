@@ -12,6 +12,7 @@ import queue
 import threading
 import time
 from dataclasses import dataclass
+from http import HTTPStatus
 from typing import Any
 
 from vision_service.config import Deployment, VisionConfig, project_path
@@ -19,6 +20,7 @@ from vision_service.description.service import DescriptionService
 from vision_service.gallery.management import FaceManagementService
 from vision_service.gallery.registration import RegistrationManager, ensure_index
 from vision_service.gaze.controller import GazeController, GazeDecision
+from vision_service.intent.protocol import InvalidIntent
 from vision_service.ops.metrics import RollingMetrics
 from vision_service.outputs.messages import legacy_face, legacy_gesture, people_message
 from vision_service.types import PeopleFrame
@@ -46,6 +48,8 @@ class Components:
     gesture: Any | None = None
     preview: Any | None = None
     api: Any | None = None
+    intent: Any | None = None    # answers vision.intent from the brain (reb_main)
+    main_out: Any | None = None  # the reb_main channel: reads requests, sends results
 
 
 class VisionApp:
@@ -88,6 +92,8 @@ class VisionApp:
             logger.exception("perception failed")
             return not self.stop_requested
         self.last_error = None
+        if parts.intent is not None:
+            parts.intent.offer(people)
         decision = parts.gaze.update(people)
         self._publish(people, decision)
         self._face_events(parts.registration.capture(
@@ -247,11 +253,13 @@ class VisionApp:
         frame_age = None if last_frame is None else now - last_frame
         grace = self.config.output.stream_loss_grace_ms
         ready = loop_age <= 5000 and frame_age is not None and frame_age <= grace and self.last_error is None
+        outputs = {"perception": self.parts.perception_out.snapshot(),
+                   "description": self.parts.description_out.snapshot()}
+        if self.parts.main_out is not None:
+            outputs["main"] = self.parts.main_out.snapshot()
         return {"ok": ready, "ready": ready, "robot": self.deployment.robot_id, "loop_age_ms": loop_age,
                 "frame_age_ms": frame_age, "error": self.last_error,
-                "source": self.parts.source.metrics(),
-                "outputs": {"perception": self.parts.perception_out.snapshot(),
-                            "description": self.parts.description_out.snapshot()}}
+                "source": self.parts.source.metrics(), "outputs": outputs}
 
     def state(self) -> dict[str, Any]:
         from vision_service.outputs.messages import person_payload
@@ -266,6 +274,7 @@ class VisionApp:
             "people": [person_payload(person, frame.width, frame.height) for person in people.people] if people else [],
             "gaze": self.parts.gaze.snapshot(),
             "description": self.parts.description.status(),
+            "intent": self.parts.intent.status() if self.parts.intent is not None else {"enabled": False},
             "registration": self.parts.registration.display(),
             "metrics": self.metrics.snapshot(),
         }
@@ -273,11 +282,33 @@ class VisionApp:
     def outbox(self) -> dict[str, Any]:
         """Recently sent Room messages per channel, for the local viewer page."""
         channels = {}
-        for channel, publisher in (("perception", self.parts.perception_out), ("description", self.parts.description_out)):
+        publishers = [("perception", self.parts.perception_out), ("description", self.parts.description_out)]
+        if self.parts.main_out is not None:
+            publishers.append(("main", self.parts.main_out))
+        for channel, publisher in publishers:
             report = publisher.outbox() if callable(getattr(publisher, "outbox", None)) else {}
             channels[self.deployment.channels[channel]] = {"url": self.deployment.room_url(channel), **report}
         return {"robot": self.deployment.robot_id, "camera_id": self.camera_id,
                 "now_ms": int(time.time() * 1000), "source": self.parts.source.metrics(), "channels": channels}
+
+    def ask_intent(self, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+        """POST /api/vision/intent: a vision.intent from the local network, answered to the caller only."""
+        intent = self.parts.intent
+        if intent is None:
+            return HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "intent_disabled"}
+        done, answer = threading.Event(), {}
+
+        def reply(message: dict[str, Any], _expires_at_ms: int | None) -> None:
+            answer.update(message["data"])
+            done.set()
+
+        try:
+            request = intent.submit(body, reply)
+        except InvalidIntent as exc:
+            return HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_request", "detail": str(exc)}
+        if not done.wait(request.deadline_ms / 1000 + 2):
+            return HTTPStatus.GATEWAY_TIMEOUT, {"ok": False, "error": "no_result", "intent_id": request.intent_id}
+        return HTTPStatus.OK, {"ok": answer.get("status") == "ok", **answer}
 
     def gallery_people(self) -> list[dict[str, Any]]:
         rows = []
@@ -290,8 +321,8 @@ class VisionApp:
     def close(self) -> None:
         parts = self.parts
         self._face_events(parts.registration.close())
-        for item in (parts.api, parts.source, parts.description, parts.perception_out, parts.description_out,
-                     parts.gesture, parts.expression, parts.preview):
+        for item in (parts.api, parts.source, parts.description, parts.intent, parts.perception_out,
+                     parts.description_out, parts.main_out, parts.gesture, parts.expression, parts.preview):
             closer = getattr(item, "close", None)
             if callable(closer):
                 try:
@@ -307,9 +338,11 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
     import cv2
 
     from vision_service.api.http_server import VisionApi
+    from vision_service.description.cloud_client import CloudVLMClient
     from vision_service.description.vlm_client import LMStudioClient
     from vision_service.gallery.library import FaceLibrary
     from vision_service.io.frame_source import LiveKitFrameSource, OpenCVFrameSource
+    from vision_service.intent.service import IntentService
     from vision_service.io.room_publisher import RoomPublisher
     from vision_service.perception.face_models import build_face_backend
     from vision_service.perception.face_stage import FaceStage
@@ -360,6 +393,22 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
     description = DescriptionService(config.description, client,
                                      lambda message: description_out.publish("visualllm", message),
                                      camera_id=deployment.robot.camera_identity)
+    intent = main_out = None
+    if config.intent.enabled:
+        cloud_settings = deployment.cloud_vlm
+        api_key = deployment.secret(cloud_settings.api_key_env)
+        cloud = CloudVLMClient(cv2, cloud_settings.url, cloud_settings.model, api_key=api_key,
+                               jpeg_quality=config.intent.cloud.jpeg_quality)
+        local = client or LMStudioClient(cv2, lm.url, lm.model, api_token=deployment.secret(lm.api_token_env),
+                                         timeout_s=config.description.request_timeout_s,
+                                         jpeg_quality=config.description.jpeg_quality)
+        intent = IntentService(config.intent, cloud=cloud, local=local, cv2_module=cv2,
+                               publish=lambda message, expires: main_out.publish("vision.intent.result", message,
+                                                                                 expires_at_ms=expires))
+        main_out = RoomPublisher(deployment.room_url("main"), name="main", on_message=intent.receive)
+        logger.info("vision.intent on %s: cloud model %s (%s %s), local model %s", deployment.channels["main"],
+                    cloud_settings.model, cloud_settings.api_key_env,
+                    "is set" if api_key else "is NOT set, cloud requests use the local model", lm.model)
 
     if source == "livekit":
         kit = deployment.livekit
@@ -382,12 +431,15 @@ def build(deployment: Deployment, config: VisionConfig, *, source: str = "liveki
 
     gaze = GazeController(config.gaze.lost_timeout_ms)
     parts = Components(frames, pipeline, gaze, perception_out, description_out, description, management,
-                       management_queue, registration, library, expression, gesture, preview)
+                       management_queue, registration, library, expression, gesture, preview,
+                       intent=intent, main_out=main_out)
     app = VisionApp(deployment, config, parts)
     parts.api = VisionApi(gaze=gaze, management=management, known_names=library.person_names,
                           gallery_people=app.gallery_people, state=app.state, health=app.health,
-                          outbox=app.outbox)
+                          outbox=app.outbox, intent=app.ask_intent)
     parts.api.start(deployment.http.host, deployment.robot.http_port)
     perception_out.start()
     description_out.start()
+    if main_out is not None:
+        main_out.start()
     return app

@@ -37,12 +37,15 @@ class FakeFaceBackend:
         self.full_faces = list(full_faces)
         self.crop_embedding = crop_embedding
         self.calls = {"crop": 0, "full": 0}
+        self.hidden = False  # True: every face is turned away
 
     @staticmethod
     def _face(box, embedding):
         return SimpleNamespace(bbox=np.array(box, np.float32), kps=None, det_score=0.95, normed_embedding=embedding)
 
     def detect(self, image):
+        if self.hidden:
+            return []
         if image.shape[:2] == self.analysis_shape:
             self.calls["full"] += 1
             return [self._face(box, embedding) for box, embedding in self.full_faces]
@@ -93,6 +96,14 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual([(p.name, p.identity_state) for p in kept], [(None, "pending"), ("张三", "identified")])
         self.assertEqual(unique_names([a]), [a])
 
+    def test_one_name_per_frame_prefers_the_person_whose_face_is_visible(self) -> None:
+        from tests.helpers import person as make_person
+        turned_away = make_person(1, (0, 0, 400, 1000), name="张三")  # name held by tracking, no face
+        facing = make_person(2, (600, 0, 900, 1000), (650, 50, 750, 170), name="张三")
+        turned_away.identity_confidence, facing.identity_confidence = 0.71, 0.52
+        kept = unique_names([turned_away, facing])
+        self.assertEqual([(p.name, p.identity_state) for p in kept], [(None, "pending"), ("张三", "identified")])
+
     def test_fit_size(self) -> None:
         self.assertEqual(fit_size(1920, 1080, 1280, 720), (1280, 720))
         self.assertEqual(fit_size(640, 480, 1280, 720), (640, 480))
@@ -111,6 +122,19 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(states[-1], "identified")
             self.assertIsNotNone(person.face)
             self.assertTrue(person.body.x1 <= person.face.box.x1 and person.face.box.x2 <= person.body.x2)
+
+    def test_a_person_who_turns_away_keeps_the_name_on_the_body(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            pipeline, backend = self.make(directory, [(1, (100, 50, 400, 340))],
+                                          fusion=PersonFaceFusion(identity_track_hold_ms=600_000))
+            for index in range(4):
+                pipeline.process(self.frame(index, 1000 + index * 50))
+            backend.hidden = True
+            for index in range(4, 100):  # 96 frames, half a second apart, without a face
+                result = pipeline.process(self.frame(index, 1000 + index * 500))
+            (person,) = result.people
+            self.assertIsNone(person.face)
+            self.assertEqual((person.name, person.identity_state), ("Alice", "identified"))
 
     def test_a_face_fusion_could_not_place_still_joins_its_body(self) -> None:
         # minimum_score above 1: fusion never links, as when two body boxes overlap and it gives up

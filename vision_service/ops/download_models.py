@@ -22,6 +22,8 @@ from vision_service.config import load_vision, project_path
 SOURCES = {
     "yolo26n.pt":
         "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt",
+    "yolo26s.pt":
+        "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s.pt",
     "face_detection_yunet_2023mar.onnx":
         "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
     "face_recognition_sface_2021dec.onnx":

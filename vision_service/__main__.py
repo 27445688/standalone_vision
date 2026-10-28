@@ -66,6 +66,11 @@ def check(deployment, config) -> int:
         from vision_service.perception.gesture import GestureStage
 
         GestureStage(config.gesture).close()
+    if config.intent.enabled:
+        cloud = deployment.cloud_vlm
+        log.info("vision.intent: listening on %s, cloud model %s, %s %s", deployment.room_url("main"), cloud.model,
+                 cloud.api_key_env, "is set" if deployment.secret(cloud.api_key_env)
+                 else "is NOT set (cloud requests will use the local model)")
     if config.description.enabled:
         client = LMStudioClient(cv2, deployment.lm_studio.url, deployment.lm_studio.model,
                                 api_token=deployment.secret(deployment.lm_studio.api_token_env))
@@ -83,6 +88,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         deployment = with_camera_overrides(load_deployment(args.deployment, args.robot), args)
         config = load_vision(args.vision)
+        if config.intent.enabled and "main" not in deployment.channels:
+            raise ConfigError('vision.intent is on (vision.json intent.enabled) but deployment.json channels has '
+                              'no "main"; add "main": "reb_main" or set intent.enabled to false')
     except ConfigError as exc:
         logging.getLogger("config").error("%s", exc)
         return 2

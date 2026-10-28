@@ -9,13 +9,16 @@ def packet(frame_id: int = 1) -> FusionClock:
     return FusionClock(frame_id, 1000 + frame_id, "reb_vision")
 
 
-def face(track_id: int, box: list[float], name: str | None = None) -> dict:
-    return {
+def face(track_id: int, box: list[float], name: str | None = None, state: str | None = None) -> dict:
+    row = {
         "track_id": track_id,
         "bbox_norm": box,
         "name": name,
         "identity": {"name": name, "confidence": 0.88 if name else None},
     }
+    if state is not None:  # the face's own vote: identified / pending / unknown
+        row["identity_state"] = state
+    return row
 
 
 def person(track_id: int, box: list[float]) -> dict:

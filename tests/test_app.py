@@ -15,6 +15,7 @@ from vision_service.gallery.library import FaceLibrary
 from vision_service.gallery.management import FaceManagementService
 from vision_service.gallery.registration import RegistrationManager
 from vision_service.gaze.controller import GazeController
+from vision_service.intent.protocol import InvalidIntent
 
 
 class FakeSource:
@@ -53,6 +54,20 @@ class Recorder:
         return next(payload for name, payload in reversed(self.messages) if name == key)
 
 
+class FakeIntent:
+    def __init__(self):
+        self.offered = []
+
+    def offer(self, scene):
+        self.offered.append(scene)
+
+    def status(self):
+        return {"enabled": True, "ok": 0}
+
+    def close(self):
+        pass
+
+
 class FakePreview:
     def __init__(self):
         self.calls: list[tuple[str, object]] = []
@@ -75,7 +90,7 @@ BIG = person(2, (700, 0, 1100, 900), (800, 100, 950, 280))
 
 
 class AppTests(unittest.TestCase):
-    def make(self, frames, scenes, *, grace_ms=3000):
+    def make(self, frames, scenes, *, grace_ms=3000, intent=None, main_out=None):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         library = FaceLibrary(Path(directory.name))
@@ -90,7 +105,8 @@ class AppTests(unittest.TestCase):
                                          lambda message: description_out.publish("visualllm", message),
                                          camera_id="camera-a")
         parts = Components(FakeSource(frames), FakePipeline(scenes), GazeController(), perception, description_out,
-                           description, management, management_queue, registration, library)
+                           description, management, management_queue, registration, library, intent=intent,
+                           main_out=main_out)
         config = VisionConfig(output=OutputConfig(stream_loss_grace_ms=grace_ms))
         app = VisionApp(load_deployment(), config, parts)
         self.addCleanup(app.close)
@@ -172,6 +188,40 @@ class AppTests(unittest.TestCase):
         channels = outbox["channels"]
         self.assertEqual(set(channels), {"reb_visualdata", "reb_visualllm"})
         self.assertTrue(channels["reb_visualdata"]["url"].endswith("/roomv2/reb_visualdata"))
+
+    def test_each_processed_frame_goes_to_the_intent_service(self) -> None:
+        intent = FakeIntent()
+        now = int(time.time() * 1000)
+        app, _perception, _ = self.make([frame(1, timestamp_ms=now), frame(2, timestamp_ms=now + 66)],
+                                        {1: [ZHANG], 2: []}, intent=intent, main_out=Recorder())
+        app.step()
+        app.step()
+        self.assertEqual([scene.frame.frame_id for scene in intent.offered], [1, 2])
+        self.assertEqual(intent.offered[0].people[0].name, "张三")
+        self.assertEqual(app.state()["intent"], {"enabled": True, "ok": 0})
+
+    def test_the_main_channel_is_reported_when_intents_are_on(self) -> None:
+        app, _perception, _ = self.make([frame(1)], {1: []}, intent=FakeIntent(), main_out=Recorder())
+        self.assertEqual(app.health()["outputs"]["main"], {"connected": True})
+        self.assertTrue(app.outbox()["channels"]["reb_main"]["url"].endswith("/roomv2/reb_main"))
+
+    def test_an_http_intent_returns_its_result(self) -> None:
+        class AnsweringIntent(FakeIntent):
+            def submit(self, body, reply):
+                if body.get("route") == "both":
+                    raise InvalidIntent("http-2", "", "invalid route: 'both'")
+                reply({"type": "vision.intent.result", "data": {
+                    "intent_id": "http-1", "status": "ok", "description": "左边是白墙。"}}, None)
+                return SimpleNamespace(intent_id="http-1", deadline_ms=3500)
+
+        app, _perception, _ = self.make([], {}, intent=AnsweringIntent(), main_out=Recorder())
+        status, reply = app.ask_intent({"question": "你看到了什么"})
+        self.assertEqual((status, reply["ok"], reply["intent_id"], reply["description"]),
+                         (200, True, "http-1", "左边是白墙。"))
+        status, reply = app.ask_intent({"route": "both"})
+        self.assertEqual((status, reply["error"]), (400, "invalid_request"))
+        without, _perception, _ = self.make([], {})
+        self.assertEqual(without.ask_intent({})[0], 503)
 
     def test_management_commands_reach_registration(self) -> None:
         app, _perception, _ = self.make([frame(1)], {1: []})
